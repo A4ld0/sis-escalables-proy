@@ -59,13 +59,20 @@ class Chat implements OnInit, OnDestroy {
       if (!response.ok) throw new Error('Falta la configuración del entorno.');
       const config = await response.json() as Config;
       this.session = new Session(config);
-      this.ready.set(true);
       if (sessionStorage.getItem('logoutOffline')) {
         sessionStorage.removeItem('logoutOffline');
         this.notice.set('La sesión se cerró en este dispositivo. No se pudo confirmar su revocación en el servidor.');
       }
-      const deleting = await this.session.callback();
-      if (!this.session.tokens) return;
+      let deleting: string | undefined;
+      try {
+        deleting = await this.session.callback();
+        if (!this.session.signedIn) {
+          await this.session.resume();
+          return;
+        }
+      } finally {
+        this.ready.set(true);
+      }
       if (deleting && confirm('¿Confirmas que quieres borrar definitivamente tu cuenta?')) {
         await this.session.api('/account','DELETE');
         await this.finishSession(deleting);

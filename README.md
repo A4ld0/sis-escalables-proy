@@ -4,6 +4,10 @@ Aplicación web en Angular y TypeScript con infraestructura en AWS CDK. Cognito 
 
 El [modelo de amenazas del chat](seguridad/README.md) documenta el punto de partida. El [reporte de mitigaciones del chat en AWS](seguridad/antes-y-despues.md) detalla los cambios, su verificación y los pasos de recuperación.
 
+El [reporte de pruebas de seguridad](seguridad/pruebas-de-seguridad.md) reúne el análisis estático, las pruebas HTTP locales y la auditoría de dependencias e infraestructura.
+
+El [reporte de correcciones](seguridad/correcciones-de-seguridad.md) compara los hallazgos con los cambios aplicados y documenta cómo se verificaron.
+
 ## Validar sin crear recursos
 
 Requiere Node.js 22.12+ o 24, npm y una terminal en esta carpeta.
@@ -21,6 +25,8 @@ La síntesis prepara CloudFormation y empaqueta la SPA y las Lambdas. La prueba 
 ## Desplegar más adelante
 
 Usa una cuenta de pruebas con credenciales de AWS, permiso para crear los recursos y un nombre de entorno único por cuenta. La pila principal usa `us-east-1` para alojar también el WAF de CloudFront. El rol de CloudFormation debe poder resolver los secretos que se configuren.
+
+Verifica que API Gateway tenga un rol regional para enviar registros de WebSocket a CloudWatch. Puedes consultar `aws apigateway get-account --region us-east-1 --profile mi-perfil --query cloudwatchRoleArn --output text`. La pila configura las etapas y sus grupos de logs. El rol regional se administra a nivel de cuenta. [Configuración de registros WebSocket en AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/websocket-api-logging.html)
 
 ```powershell
 aws sts get-caller-identity --profile mi-perfil

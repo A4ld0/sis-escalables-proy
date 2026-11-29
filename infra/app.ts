@@ -191,6 +191,14 @@ if (digestFrom) {
   new events.Rule(stack,'DailyDigest',{schedule:events.Schedule.rate(cdk.Duration.days(1)),targets:[new targets.LambdaFunction(digest)]});
 }
 const httpIntegration = new integrations.HttpLambdaIntegration('Routes',httpHandler);
+function apiAccessLogs(name: string): apigw.CfnStage.AccessLogSettingsProperty {
+  const group = new logs.LogGroup(stack,name,{retention:logs.RetentionDays.ONE_MONTH});
+  return {destinationArn:group.logGroupArn,format:JSON.stringify({
+    requestId:'$context.requestId',routeKey:'$context.routeKey',stage:'$context.stage',
+    status:'$context.status',integrationStatus:'$context.integration.status',
+    integrationRequestId:'$context.integration.requestId',timeEpoch:'$context.requestTimeEpoch',
+  })};
+}
 const http = new apigw.HttpApi(stack,'Http',{
   defaultIntegration:httpIntegration,
   defaultAuthorizer:new auth.HttpJwtAuthorizer('CognitoJwt',pool.userPoolProviderUrl,{jwtAudience:[client.userPoolClientId]}),
@@ -198,6 +206,7 @@ const http = new apigw.HttpApi(stack,'Http',{
 });
 const httpStage = http.defaultStage?.node.defaultChild as apigw.CfnStage;
 httpStage.defaultRouteSettings = { throttlingRateLimit:800, throttlingBurstLimit:400 };
+httpStage.accessLogSettings = apiAccessLogs('HttpAccessLogs');
 http.addRoutes({
   path:'/v1/{proxy+}',methods:[apigw.HttpMethod.OPTIONS],integration:httpIntegration,
   authorizer:new apigw.HttpNoneAuthorizer(),
@@ -209,6 +218,8 @@ const ws = new apigw.WebSocketApi(stack,'Socket',{
   defaultRouteOptions:{integration:new integrations.WebSocketLambdaIntegration('DispatchIntegration',socketHandler)},
 });
 const wsStage = new apigw.WebSocketStage(stack,'SocketStage',{webSocketApi:ws,stageName:stage,autoDeploy:true,throttle:{rateLimit:3000,burstLimit:1000}});
+const wsStageResource = wsStage.node.defaultChild as apigw.CfnStage;
+wsStageResource.accessLogSettings = apiAccessLogs('SocketAccessLogs');
 const websiteHeaders = new cf.ResponseHeadersPolicy(stack,'ChatSecurityHeaders',{
   securityHeadersBehavior:{
     contentSecurityPolicy:{override:true,contentSecurityPolicy:[

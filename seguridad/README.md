@@ -4,6 +4,8 @@
 
 El [reporte de mitigaciones del chat en AWS](antes-y-despues.md) compara los 13 hallazgos antes y después de los cambios.
 
+El [reporte de pruebas de seguridad](pruebas-de-seguridad.md) documenta las verificaciones ejecutadas sobre la versión mitigada.
+
 La revisión cubre el cliente Angular, Cognito, las API HTTP y WebSocket, las Lambdas, DynamoDB, las colas, las notificaciones opcionales, la infraestructura CDK y la entrega mediante GitHub Actions. Los componentes y controles descritos proceden del código y de la documentación del proyecto. La configuración efectiva de AWS y GitHub, los proveedores federados habilitados, el tráfico y el comportamiento en producción quedan por verificar. [README del proyecto](../README.md) · [Diseño de arquitectura](../Arquitectura_chat_AWS%20%281%29.pdf)
 
 ## Activos y límites de confianza
