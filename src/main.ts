@@ -2,13 +2,14 @@ import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
-import { ApiError, Config, decode, Pending, queue, Session } from './session';
+import { ApiError, Config, decode, Pending, pendingLifetime, pendingMessages, queue, Session } from './session';
 import { clearHistory, Message, readHistory, recentMessageLimit, SavedHistory, writeHistory } from './history';
 
 interface Person { uid: string; username: string; displayName: string; status: string; avatarUrl: string; lastSeenAt?: string; online?: boolean; role?: string; relationship?: string; lastReadSeq?: number; lastDeliveredSeq?: number; }
 interface Conversation { cid: string; name: string; type: 'direct'|'group'; role: string; unread: number; cacheVersion?: string; }
 interface HistoryPage { items: Message[]; cursor?: string; cacheVersion?: string; reset?: boolean; }
-interface OpenHistory { cid: string; syncing: boolean; lastSeq?: number; version?: string; cached?: SavedHistory; savedVersion?: string; pendingSeq?: number; }
+interface OpenHistory { cid: string; syncing: boolean; lastSeq?: number; version?: string; cached?: SavedHistory; savedVersion?: string; pendingSeq?: number; olderCursor?: string; }
+const cursorSequence = (cursor?: string) => cursor && /^MSG#\d{16}$/.test(cursor) ? Number(cursor.slice(4)) : undefined;
 
 @Component({
   selector:'chat-root', imports:[FormsModule,DatePipe], templateUrl:'./chat.html',
@@ -59,9 +60,19 @@ class Chat implements OnInit, OnDestroy {
       const config = await response.json() as Config;
       this.session = new Session(config);
       this.ready.set(true);
-      await this.session.callback();
+      if (sessionStorage.getItem('logoutOffline')) {
+        sessionStorage.removeItem('logoutOffline');
+        this.notice.set('La sesión se cerró en este dispositivo. No se pudo confirmar su revocación en el servidor.');
+      }
+      const deleting = await this.session.callback();
       if (!this.session.tokens) return;
+      if (deleting && confirm('¿Confirmas que quieres borrar definitivamente tu cuenta?')) {
+        await this.session.api('/account','DELETE');
+        await this.finishSession(deleting);
+        return;
+      }
       const me = await this.session.api<Person>('/users/me');
+      if (localStorage.getItem('pushOwner') !== me.uid) await this.clearBrowserPush().catch(() => {});
       this.profile.set(me);
       this.editName = me.displayName;
       this.editStatus = me.status;
@@ -105,11 +116,34 @@ class Chat implements OnInit, OnDestroy {
   login(signup = false) { return this.run(() => this.session!.login(signup)); }
   async logout() {
     const uid = this.profile()?.uid;
+    if (this.outbox().length && !confirm('Cerrar sesión descartará los mensajes pendientes de este dispositivo. ¿Continuar?')) return;
+    try {
+      await this.session!.revoke();
+    } catch {
+      sessionStorage.setItem('logoutOffline','1');
+    }
+    await this.finishSession(uid);
+  }
+  private async finishSession(uid?: string) {
     this.ngOnDestroy();
+    this.session!.clear();
     this.profile.set(null);
     this.messages.set([]);
-    if (uid) await clearHistory(uid);
+    this.outbox.set([]);
+    await Promise.allSettled([
+      this.clearBrowserPush(),
+      ...(uid ? [clearHistory(uid),pendingMessages(uid,true)] : []),
+    ]);
     this.session!.logout();
+  }
+  private async clearBrowserPush() {
+    localStorage.removeItem('pushOwner');
+    localStorage.removeItem('deviceId');
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (!registration) return;
+    const subscription = await registration.pushManager?.getSubscription();
+    if (subscription) await subscription.unsubscribe();
+    for (const notification of await registration.getNotifications()) notification.close();
   }
   private async connect() {
     if (this.destroyed) return;
@@ -227,6 +261,7 @@ class Chat implements OnInit, OnDestroy {
   private restoreHistory(history: OpenHistory, cached: SavedHistory) {
     this.messages.set(cached.messages);
     this.older.set(cached.older);
+    history.olderCursor = cached.olderCursor;
     history.lastSeq = cached.lastSeq;
     history.version = cached.version;
     history.cached = undefined;
@@ -234,12 +269,13 @@ class Chat implements OnInit, OnDestroy {
   loadOlder() {
     return this.run(async () => {
       const history = this.history;
-      const seq = this.messages()[0]?.seq;
+      const seq = cursorSequence(history?.olderCursor) ?? this.messages()[0]?.seq;
       if (!history || !seq) return;
       const page = await this.session!.api<HistoryPage>('/conversations/'+history.cid+'/messages?beforeSeq='+seq);
-      if (this.history !== history || this.messages()[0]?.seq !== seq) return;
+      if (this.history !== history || (cursorSequence(history.olderCursor) ?? this.messages()[0]?.seq) !== seq) return;
       if (page.cacheVersion !== history.version) { await this.sync(); return; }
       this.merge(page.items);
+      history.olderCursor = page.cursor;
       this.older.set(Boolean(page.cursor));
       await this.persistHistory(history);
     });
@@ -279,19 +315,21 @@ class Chat implements OnInit, OnDestroy {
         if (latestPage) {
           this.messages.set([]);
           this.older.set(Boolean(page.cursor));
+          history.olderCursor = page.cursor;
           after = 0;
         } else if (history.cached) {
           this.restoreHistory(history,history.cached);
         }
         history.cached = undefined;
         this.merge(page.items);
-        after = Math.max(after ?? 0,...page.items.map(m=>m.seq));
+        const previous = after ?? 0;
+        after = Math.max(previous,cursorSequence(page.cursor) ?? 0,...page.items.map(m=>m.seq));
         history.lastSeq = after;
         version = history.version = page.cacheVersion;
-        if (latestPage || page.items.length) await this.persistHistory(history);
+        if (latestPage || after > previous) await this.persistHistory(history);
         if (this.history !== history) return;
-        if (latestPage) break;
-      } while (page.cursor && page.items.length);
+        if (latestPage || after === previous) break;
+      } while (page.cursor);
       const members = await this.session!.api<Person[]>(path+'/members');
       if (this.history !== history) return;
       this.members.set(members);
@@ -318,18 +356,22 @@ class Chat implements OnInit, OnDestroy {
       {seq,senderId,text,createdAt,hidden}
     ));
     const saved = await writeHistory(uid,history.cid,{
-      messages:recent,lastSeq:history.lastSeq,older:this.older() || messages.length > recent.length,version:history.version,
+      messages:recent,lastSeq:history.lastSeq,older:this.older() || messages.length > recent.length,
+      olderCursor:messages.length > recent.length ? undefined : history.olderCursor,version:history.version,
     },history.savedVersion);
     if (saved) history.savedVersion = saved;
   }
-  private refreshQueue() {
-    return queue('readonly',store=>store.getAll()).then(items => this.outbox.set((items as Pending[]).filter(x=>x.uid===this.profile()?.uid)));
+  private async refreshQueue() {
+    const uid = this.profile()?.uid;
+    if (!uid) return;
+    const items = await pendingMessages(uid);
+    if (this.profile()?.uid === uid) this.outbox.set(items);
   }
   send() {
     return this.run(async () => {
       const c = this.selected(), me = this.profile(), text = this.text.trim();
       if (!c || !me || !text) return;
-      const item: Pending = {uid:me.uid,cid:c.cid,text,clientMessageId:crypto.randomUUID()};
+      const item: Pending = {uid:me.uid,cid:c.cid,text,clientMessageId:crypto.randomUUID(),expiresAt:Date.now()+pendingLifetime};
       await queue('readwrite',store=>store.put(item));
       this.text = '';
       await this.refreshQueue();
@@ -342,12 +384,14 @@ class Chat implements OnInit, OnDestroy {
     this.flushing = true;
     try {
       let failure: unknown;
+      await this.refreshQueue();
       for (const item of this.outbox()) {
         try {
           await this.session!.api('/conversations/'+item.cid+'/messages','POST',item);
           await queue('readwrite',store=>store.delete(item.clientMessageId));
         } catch (error) {
           failure ??= error;
+          if (error instanceof ApiError && [401,429].includes(error.status)) break;
           if (!navigator.onLine) break;
         }
       }
@@ -427,12 +471,16 @@ class Chat implements OnInit, OnDestroy {
   }
   enablePush() {
     return this.run(async () => {
+      const uid = this.profile()?.uid;
+      if (!uid) return;
+      if (localStorage.getItem('pushOwner') !== uid) await this.clearBrowserPush();
       const registration = await navigator.serviceWorker.register('/sw.js');
       const ready = await navigator.serviceWorker.ready;
       const subscription = await ready.pushManager.getSubscription() ?? await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decode(this.session!.config.vapidPublicKey)});
       const deviceId = localStorage.getItem('deviceId') ?? crypto.randomUUID();
       localStorage.setItem('deviceId',deviceId);
       await this.session!.api('/devices/'+deviceId,'PUT',subscription.toJSON());
+      localStorage.setItem('pushOwner',uid);
       this.notice.set('Notificaciones activadas.');
     });
   }
@@ -454,11 +502,10 @@ class Chat implements OnInit, OnDestroy {
   }
   deleteAccount() {
     return this.run(async () => {
-      if (!confirm('¿Solicitar el borrado de tu cuenta?')) return;
-      await this.session!.api('/account','DELETE');
-      try {
-        for (const item of this.outbox()) await queue('readwrite',store=>store.delete(item.clientMessageId));
-      } finally { await this.logout(); }
+      const uid = this.profile()?.uid;
+      if (!uid || !confirm('¿Quieres verificar tu identidad para solicitar el borrado de la cuenta?')) return;
+      const {challenge} = await this.session!.api<{challenge:string}>('/account/deletion-challenge','POST');
+      await this.session!.login(false,{uid,challenge});
     });
   }
 }
