@@ -2,6 +2,12 @@
 
 Aplicación web en Angular y TypeScript con infraestructura en AWS CDK. Cognito gestiona el acceso. La SPA se sirve desde un bucket privado de S3 mediante CloudFront y WAF. API Gateway HTTP y WebSocket ejecutan funciones Lambda. DynamoDB conserva el historial. DynamoDB Streams entrega los mensajes y SQS conserva los fallos agotados y procesa solicitudes de borrado.
 
+El [modelo de amenazas del chat](seguridad/README.md) documenta el punto de partida. El [reporte de mitigaciones del chat en AWS](seguridad/antes-y-despues.md) detalla los cambios, su verificación y los pasos de recuperación.
+
+El [reporte de pruebas de seguridad](seguridad/pruebas-de-seguridad.md) reúne el análisis estático, las pruebas HTTP locales y la auditoría de dependencias e infraestructura.
+
+El [reporte de correcciones](seguridad/correcciones-de-seguridad.md) compara los hallazgos con los cambios aplicados y documenta cómo se verificaron.
+
 ## Validar sin crear recursos
 
 Requiere Node.js 22.12+ o 24, npm y una terminal en esta carpeta.
@@ -19,6 +25,8 @@ La síntesis prepara CloudFormation y empaqueta la SPA y las Lambdas. La prueba 
 ## Desplegar más adelante
 
 Usa una cuenta de pruebas con credenciales de AWS, permiso para crear los recursos y un nombre de entorno único por cuenta. La pila principal usa `us-east-1` para alojar también el WAF de CloudFront. El rol de CloudFormation debe poder resolver los secretos que se configuren.
+
+Verifica que API Gateway tenga un rol regional para enviar registros de WebSocket a CloudWatch. Puedes consultar `aws apigateway get-account --region us-east-1 --profile mi-perfil --query cloudwatchRoleArn --output text`. La pila configura las etapas y sus grupos de logs. El rol regional se administra a nivel de cuenta. [Configuración de registros WebSocket en AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/websocket-api-logging.html)
 
 ```powershell
 aws sts get-caller-identity --profile mi-perfil
@@ -51,7 +59,7 @@ Configura las aplicaciones en cada proveedor y registra la URL `FederationCallba
 | `MicrosoftSecret` | `client_id`, `client_secret`, `oidc_issuer` específico del tenant |
 | `CorporateSecret` | `MetadataURL` HTTPS del IdP SAML |
 
-Configura el proveedor para emitir un correo que corresponda al titular. Si el proveedor no emite `email_verified` y verificaste que su política de identidad garantiza el correo, habilita `-c trustFederatedEmail=true` para Facebook, Microsoft o SAML. La aplicación conserva el identificador de Cognito por cuenta y no enlaza automáticamente cuentas locales y federadas por coincidencia de correo.
+Configura el proveedor para que Cognito reciba un correo y el indicador `email_verified`. Solo las cuentas verificadas pueden usar la API y aparecer en búsquedas por correo. Para Facebook y SAML, indica un atributo firmado que acredite la titularidad con `-c FacebookVerifiedEmailClaim=atributo` o `-c CorporateVerifiedEmailClaim=atributo`. Habilita los proveedores que puedan acreditar la titularidad. La aplicación identifica cada cuenta mediante su `sub` de Cognito.
 
 ### Notificaciones
 
@@ -66,13 +74,13 @@ Configura el proveedor para emitir un correo que corresponda al titular. Si el p
 | F2 | Completa un inicio de sesión con cada proveedor habilitado. |
 | F3 | Cambia nombre, avatar HTTPS y estado y comprueba que los ve la otra cuenta. |
 | F4 | Busca por correo y por nombre de usuario. Envía y acepta una invitación. |
-| F5–F6 | Abre un chat individual, crea un grupo, añade miembros y un administrador, transfiere la propiedad. Comprueba que se rechaza el miembro 101. |
+| F5–F6 | Abre un chat individual tras aceptar el contacto. Crea un grupo, añade miembros y transfiere la propiedad. Comprueba que se rechaza el miembro 101 y que un miembro nuevo solo ve mensajes de su etapa de membresía. |
 | F7–F8 | Envía mensajes, abre otra sesión y pagina un historial con más de 50 mensajes. |
 | F9–F10 | Comprueba el estado enviado, entregado y leído, el contador y el orden de la bandeja con dos sesiones. |
 | F11–F12 | Comprueba presencia e indicador de escritura. Desconecta el navegador, encola un mensaje y vuelve a conectarlo. Abre otra sesión para verificar la recuperación. |
-| F13 | Activa Web Push y correo. Cierra las sesiones, recibe un mensaje y verifica el aviso y el resumen. |
+| F13 | Activa Web Push y correo. Cierra la pestaña con la sesión activa y verifica el aviso y el resumen. Cambia de cuenta en el mismo perfil de navegador y comprueba el aislamiento de los avisos. |
 | F14 | Bloquea y desbloquea, reporta una conversación, abandona y elimina un grupo. |
-| F15 | Exporta los datos, solicita el borrado y verifica en AWS la cola de privacidad, la eliminación en Cognito y la anonimización de los mensajes. |
+| F15 | Exporta los datos, vuelve a autenticarte para solicitar el borrado y verifica en AWS el registro de solicitudes, la cola de privacidad, la eliminación en Cognito y la anonimización de los mensajes. |
 
 ## Diferencias y validaciones pendientes
 
@@ -80,7 +88,7 @@ Configura el proveedor para emitir un correo que corresponda al titular. Si el p
 - El historial se conserva en DynamoDB para lectura, exportación y anonimización. No se configuró la ruta de archivado con Firehose, S3 y Athena.
 - `-c replicaRegion=us-west-2` permite preparar una réplica global de DynamoDB. El resto de la pila se despliega en la región primaria. Falta implementar y ensayar la recuperación regional completa con Route 53 y Cognito.
 - CloudWatch define alarmas para latencia de procesamiento del fan-out, atraso del stream y colas de errores. Esa latencia no mide la recepción en el cliente. Los objetivos de disponibilidad, latencia extremo a extremo, escalado, RTO/RPO, WCAG y costo requieren validación adicional. Los reportes se guardan en DynamoDB, sin una consola de moderadores.
-- Se usa un ticket desechable para conectar el WebSocket. API Gateway HTTP valida el token de identidad de Cognito al emitirlo. El token no se pone en la URL del socket. Los permisos de las Lambdas están limitados a la tabla de la aplicación, con permisos adicionales por integración, pero aún pueden restringirse por función y patrón de acceso.
-- El borrado anonimiza el historial activo y borra la cuenta en segundo plano. El historial de copias de seguridad conserva datos hasta el vencimiento de su retención. Prueba el proceso con el volumen real de datos por usuario y documenta la política de retención antes de ofrecerlo como garantía de cumplimiento.
+- El WebSocket usa un ticket que se consume una sola vez. El servidor comprueba la revocación de la sesión al conectar, al recibir órdenes y antes de entregar mensajes por WebSocket. CDK limita las acciones y los patrones de acceso de las Lambdas según su función.
+- El borrado anonimiza el historial activo y elimina la cuenta en segundo plano. El registro de borrados reside en una tabla independiente para reconciliar restauraciones. El [procedimiento de recuperación](seguridad/antes-y-despues.md#recuperación-de-datos) describe los pasos previos a habilitar una tabla restaurada.
 
 

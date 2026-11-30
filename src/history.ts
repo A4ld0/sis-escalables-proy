@@ -10,6 +10,7 @@ export interface SavedHistory {
   messages: Message[];
   lastSeq: number;
   older: boolean;
+  olderCursor?: string;
   version: string;
 }
 

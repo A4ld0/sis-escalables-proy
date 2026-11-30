@@ -101,6 +101,7 @@
             }
           </ul>
           @if (c.type==='group' && (c.role==='owner' || c.role==='admin')) {
+            <p>Los nuevos miembros podrán leer los mensajes enviados después de su incorporación.</p>
             @for (person of contacts(); track person.uid) {
               @if (person.relationship === 'accepted') {
                 <p>{{person.displayName}} <button (click)="add(person,'member')">Añadir</button>

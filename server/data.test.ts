@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 test('concurrent retry persists once and returns the original sequence', async () => {
   process.env.TABLE = 'test';
@@ -12,7 +12,8 @@ test('concurrent retry persists once and returns the original sequence', async (
   ]);
   let commits = 0;
   const original = DynamoDBDocumentClient.prototype.send;
-  DynamoDBDocumentClient.prototype.send = (async (command: GetCommand | TransactWriteCommand) => {
+  DynamoDBDocumentClient.prototype.send = (async (command: GetCommand | TransactWriteCommand | UpdateCommand) => {
+    if (command instanceof UpdateCommand) return {};
     if (command instanceof GetCommand) {
       const {pk,sk} = command.input.Key!;
       return {Item:mock.get(pk+'|'+sk)};

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
-import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 
 test('history resumes by sequence and resets after a block in either direction', async () => {
   process.env.TABLE = 'test';
   const { handler } = await import('./http.js');
   const { messageKey } = await import('./data.js');
   const profiles = new Map<string, Record<string, unknown>>([
-    ['USER#alice', {uid:'alice'}],
-    ['USER#bob', {uid:'bob'}],
+    ['USER#alice', {uid:'alice',email:'alice@example.com',emailVerified:true}],
+    ['USER#bob', {uid:'bob',email:'bob@example.com',emailVerified:true}],
   ]);
   const blocks = new Set<string>();
   let messages = [
@@ -17,12 +17,13 @@ test('history resumes by sequence and resets after a block in either direction',
     {seq:2,senderId:'alice',messageBody:'dos',sk:messageKey(2)},
   ];
   const original = DynamoDBDocumentClient.prototype.send;
-  DynamoDBDocumentClient.prototype.send = (async (command: GetCommand | QueryCommand | TransactWriteCommand) => {
+  DynamoDBDocumentClient.prototype.send = (async (command: GetCommand | QueryCommand | TransactWriteCommand | UpdateCommand) => {
+    if (command instanceof UpdateCommand) return {};
     if (command instanceof GetCommand) {
       const {pk,sk} = command.input.Key!;
       if (sk === 'PROFILE') return {Item:profiles.get(pk)};
       if (sk === 'META') return {Item:{cid:'room',type:'group',lastSeq:messages.length}};
-      if (sk === 'MEMBER#alice') return {Item:{joinedAt:'test',memberRole:'member',lastReadSeq:0}};
+      if (sk === 'MEMBER#alice') return {Item:{firstVisibleSeq:1,joinedAt:'test',memberRole:'member',lastReadSeq:0}};
       return {Item:blocks.has(pk+'|'+sk) ? {pk,sk} : undefined};
     }
     if (command instanceof TransactWriteCommand) {
@@ -43,7 +44,9 @@ test('history resumes by sequence and resets after a block in either direction',
   }) as typeof original;
 
   const request = async (uid: string, method: string, rawPath: string, queryStringParameters?: Record<string, string>) => {
-    const event = {rawPath,queryStringParameters,requestContext:{http:{method},authorizer:{jwt:{claims:{sub:uid,token_use:'id'}}}}};
+    const event = {rawPath,queryStringParameters,requestContext:{http:{method},authorizer:{jwt:{claims:{
+      sub:uid,token_use:'id',origin_jti:'session-'+uid,email:uid+'@example.com',email_verified:true,
+    }}}}};
     const response = await handler(event as unknown as APIGatewayProxyEventV2WithJWTAuthorizer);
     assert.equal(response.statusCode,200,response.body);
     return JSON.parse(response.body);
