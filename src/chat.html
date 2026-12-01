@@ -11,7 +11,23 @@
 
 @if (!profile()) {
   <main class="welcome">
-    <div class="tiles" aria-hidden="true"></div>
+    <div class="showcase" aria-hidden="true">
+      <div class="phone">
+        <div class="phone-head">
+          <span class="avatar sm" data-tile="1">EE</span>
+          <span><strong>Equipo Escalables</strong><small>3 en línea</small></span>
+        </div>
+        <ol class="phone-chat">
+          <li class="day"><span>Hoy</span></li>
+          <li class="bubble mine"><p>¿Cómo va el despliegue?</p><span class="meta">9:40 a.m. <span class="ticks read">✓✓</span></span></li>
+          <li class="bubble"><strong class="author" data-tile="2">Aldo</strong><p>Ya quedó el pipeline 🚀</p><span class="meta">9:41 a.m.</span></li>
+          <li class="bubble"><strong class="author" data-tile="3">Luis</strong><p>¿Los cambios se despliegan solos?</p><span class="meta">9:42 a.m.</span></li>
+          <li class="bubble mine"><p>Sí, en cuanto se acepta el PR</p><span class="meta">9:42 a.m. <span class="ticks read">✓✓</span></span></li>
+          <li class="bubble typing-dots"><span></span><span></span><span></span></li>
+        </ol>
+        <div class="phone-composer"><span>Escribe un mensaje</span><span class="send"></span></div>
+      </div>
+    </div>
     <div class="welcome-copy">
       <h1>Chat</h1>
       <p>Conversa con tu equipo y ve cuándo llega y cuándo se lee cada mensaje.</p>
