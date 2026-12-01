@@ -1,18 +1,19 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, LOCALE_ID, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet, registerLocaleData } from '@angular/common';
+import localeEsMx from '@angular/common/locales/es-MX';
 import { ApiError, Config, decode, Pending, pendingLifetime, pendingMessages, queue, Session } from './session';
 import { clearHistory, Message, readHistory, recentMessageLimit, SavedHistory, writeHistory } from './history';
 
 interface Person { uid: string; username: string; displayName: string; status: string; avatarUrl: string; lastSeenAt?: string; online?: boolean; role?: string; relationship?: string; lastReadSeq?: number; lastDeliveredSeq?: number; }
-interface Conversation { cid: string; name: string; type: 'direct'|'group'; role: string; unread: number; cacheVersion?: string; }
+interface Conversation { cid: string; name: string; type: 'direct'|'group'; role: string; unread: number; cacheVersion?: string; peer?: string; }
 interface HistoryPage { items: Message[]; cursor?: string; cacheVersion?: string; reset?: boolean; }
 interface OpenHistory { cid: string; syncing: boolean; lastSeq?: number; version?: string; cached?: SavedHistory; savedVersion?: string; pendingSeq?: number; olderCursor?: string; }
 const cursorSequence = (cursor?: string) => cursor && /^MSG#\d{16}$/.test(cursor) ? Number(cursor.slice(4)) : undefined;
 
 @Component({
-  selector:'chat-root', imports:[FormsModule,DatePipe], templateUrl:'./chat.html',
+  selector:'chat-root', imports:[FormsModule,DatePipe,NgTemplateOutlet], templateUrl:'./chat.html',
 })
 class Chat implements OnInit, OnDestroy {
   readonly error = signal('');
@@ -31,6 +32,11 @@ class Chat implements OnInit, OnDestroy {
   readonly typing = signal(false);
   readonly older = signal(false);
   readonly moreInbox = signal(false);
+  readonly tab = signal<'chats'|'contacts'|'profile'>('chats');
+  readonly details = signal(false);
+  readonly candidates = computed(() => this.contacts().filter(p => p.relationship === 'accepted' && !this.members().some(m => m.uid === p.uid)));
+  private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
+  private keepScroll = false;
   session?: Session;
   search = '';
   groupName = '';
@@ -51,6 +57,15 @@ class Chat implements OnInit, OnDestroy {
   private cursor?: string;
   private inboxPaged = false;
   private destroyed = false;
+  constructor() {
+    effect(() => {
+      this.messages(); this.outbox();
+      const el = this.scroller()?.nativeElement;
+      if (!el) return;
+      if (this.keepScroll) { this.keepScroll = false; return; }
+      setTimeout(() => el.scrollTop = el.scrollHeight);
+    });
+  }
   get push() { return Boolean(this.session?.config.vapidPublicKey); }
   get digest() { return Boolean(this.session?.config.digest); }
   async ngOnInit() {
@@ -243,6 +258,7 @@ class Chat implements OnInit, OnDestroy {
       const history: OpenHistory = {cid:c.cid,syncing:true};
       this.history = history;
       this.selected.set(c);
+      this.tab.set('chats');
       this.rememberConversation(c.cid);
       this.messages.set([]);
       this.members.set([]);
@@ -258,6 +274,14 @@ class Chat implements OnInit, OnDestroy {
       history.syncing = false;
       await this.sync();
     });
+  }
+  close() {
+    this.history = undefined;
+    this.selected.set(null);
+    this.details.set(false);
+    this.messages.set([]);
+    this.members.set([]);
+    this.rememberConversation();
   }
   private rememberConversation(cid?: string) {
     const url = new URL(location.href);
@@ -281,6 +305,7 @@ class Chat implements OnInit, OnDestroy {
       const page = await this.session!.api<HistoryPage>('/conversations/'+history.cid+'/messages?beforeSeq='+seq);
       if (this.history !== history || (cursorSequence(history.olderCursor) ?? this.messages()[0]?.seq) !== seq) return;
       if (page.cacheVersion !== history.version) { await this.sync(); return; }
+      this.keepScroll = true;
       this.merge(page.items);
       history.olderCursor = page.cursor;
       this.older.set(Boolean(page.cursor));
@@ -406,14 +431,44 @@ class Chat implements OnInit, OnDestroy {
     } finally { this.flushing = false; await this.refreshQueue(); }
   }
   discard(item: Pending) { return this.run(async () => { await queue('readwrite',store=>store.delete(item.clientMessageId)); await this.refreshQueue(); }); }
+  enter(event: Event) {
+    if ((event as KeyboardEvent).shiftKey) return;
+    event.preventDefault();
+    void this.send();
+  }
   typingEvent() {
     if (this.ws?.readyState === WebSocket.OPEN && this.selected()) this.ws.send(JSON.stringify({action:'typing',cid:this.selected()!.cid}));
   }
+  peer(c: Conversation): Person | undefined {
+    if (c.type !== 'direct') return undefined;
+    const uid = c.peer ?? (this.selected()?.cid===c.cid ? this.members().find(x=>x.uid!==this.profile()?.uid)?.uid : undefined);
+    return this.members().find(x=>x.uid===uid) ?? this.contacts().find(x=>x.uid===uid);
+  }
   label(c: Conversation) {
     if (c.name) return c.name;
-    const peer = this.selected()?.cid===c.cid ? this.members().find(x=>x.uid!==this.profile()?.uid) : undefined;
-    return peer?.displayName ?? 'Chat individual · '+c.cid.slice(0,6);
+    return this.peer(c)?.displayName ?? 'Chat individual';
   }
+  subtitle(c: Conversation) {
+    if (c.type === 'group') return this.members().length ? this.members().length+' miembros' : 'Grupo';
+    const peer = this.members().find(x=>x.uid!==this.profile()?.uid);
+    return peer?.online ? 'En línea' : peer?.lastSeenAt ? 'Últ. vez '+new Date(peer.lastSeenAt).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}) : '';
+  }
+  initials(name = '') { return (name.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0,2).map(w=>w[0]).join('').toUpperCase() || '?'; }
+  tile(seed = '') { let h = 0; for (const ch of seed) h = (h*31 + ch.charCodeAt(0)) % 4; return h; }
+  roleName(role?: string) { return ({owner:'Propietario',admin:'Admin',member:'Miembro'} as Record<string,string>)[role ?? ''] ?? ''; }
+  isBlocked(person: Person) { return this.blocked().some(b=>b.uid===person.uid); }
+  newDay(index: number) {
+    const list = this.messages(), current = list[index]?.createdAt, previous = list[index-1]?.createdAt;
+    return Boolean(current) && (!previous || new Date(current!).toDateString() !== new Date(previous).toDateString());
+  }
+  private sameRun(a?: Message, b?: Message) {
+    return Boolean(a?.createdAt && b?.createdAt && !a.hidden && !b.hidden && a.senderId === b.senderId
+      && new Date(a.createdAt).toDateString() === new Date(b.createdAt).toDateString()
+      && Math.abs(Date.parse(b.createdAt) - Date.parse(a.createdAt)) < 5*60000);
+  }
+  startsRun(index: number) { const list = this.messages(); return !this.sameRun(list[index-1],list[index]); }
+  endsRun(index: number) { const list = this.messages(); return !this.sameRun(list[index],list[index+1]); }
+  author(message: Message) { return this.members().find(x=>x.uid===message.senderId) ?? {uid:message.senderId,displayName:this.sender(message)}; }
   sender(message: Message) { return this.members().find(x=>x.uid===message.senderId)?.displayName ?? 'Usuario'; }
   delivery(message: Message) {
     const peers = this.members().filter(m=>m.uid!==this.profile()?.uid);
@@ -516,7 +571,8 @@ class Chat implements OnInit, OnDestroy {
     });
   }
 }
-bootstrapApplication(Chat).catch(console.error);
+registerLocaleData(localeEsMx);
+bootstrapApplication(Chat,{providers:[{provide:LOCALE_ID,useValue:'es-MX'}]}).catch(console.error);
 
 
 
