@@ -454,7 +454,8 @@ class Chat implements OnInit, OnDestroy {
     return peer?.online ? 'En línea' : peer?.lastSeenAt ? 'Últ. vez '+new Date(peer.lastSeenAt).toLocaleString('es-MX',{dateStyle:'short',timeStyle:'short'}) : '';
   }
   initials(name = '') { return (name.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0,2).map(w=>w[0]).join('').toUpperCase() || '?'; }
-  hue(seed = '') { let h = 0; for (const ch of seed) h = (h*31 + ch.charCodeAt(0)) % 360; return h; }
+  tile(seed = '') { let h = 0; for (const ch of seed) h = (h*31 + ch.charCodeAt(0)) % 4; return h; }
+  roleName(role?: string) { return ({owner:'Propietario',admin:'Admin',member:'Miembro'} as Record<string,string>)[role ?? ''] ?? ''; }
   isBlocked(person: Person) { return this.blocked().some(b=>b.uid===person.uid); }
   newDay(index: number) {
     const list = this.messages(), current = list[index]?.createdAt, previous = list[index-1]?.createdAt;

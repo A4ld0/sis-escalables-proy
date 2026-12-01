@@ -2,7 +2,7 @@
   @if (person?.avatarUrl) {
     <img class="avatar" [class]="size" [src]="person.avatarUrl" alt="" referrerpolicy="no-referrer">
   } @else {
-    <span class="avatar" [class]="size" [style.--hue]="hue(person?.uid ?? person?.cid)" aria-hidden="true">{{initials(person?.displayName ?? person?.name)}}</span>
+    <span class="avatar" [class]="size" [attr.data-tile]="tile(person?.uid ?? person?.cid)" aria-hidden="true">{{initials(person?.displayName ?? person?.name)}}</span>
   }
 </ng-template>
 
@@ -11,10 +11,10 @@
 
 @if (!profile()) {
   <main class="welcome">
-    <div class="welcome-card">
-      <span class="logo" aria-hidden="true">💬</span>
+    <div class="tiles" aria-hidden="true"></div>
+    <div class="welcome-copy">
       <h1>Chat</h1>
-      <p>Mensajes en tiempo real con tus contactos y grupos.</p>
+      <p>Conversa con tu equipo y ve cuándo llega y cuándo se lee cada mensaje.</p>
       @if (ready()) {
         <div class="welcome-actions">
           <button class="primary" (click)="login()">Iniciar sesión</button>
@@ -32,7 +32,7 @@
           <strong>{{profile()?.displayName}}</strong>
           <span class="conn" [class.on]="connected()">{{ connected() ? 'En línea' : 'Reconectando…' }}</span>
         </div>
-        <button type="button" class="ghost" (click)="logout()">Salir</button>
+        <button type="button" class="ghost" (click)="logout()">Cerrar sesión</button>
       </header>
 
       <nav class="tabs" aria-label="Secciones">
@@ -162,7 +162,7 @@
                 <li class="bubble" [class.mine]="m.senderId === profile()?.uid">
                   @if (m.hidden) { <small class="muted"><em>Mensaje oculto</em></small> }
                   @else {
-                    @if (c.type === 'group' && m.senderId !== profile()?.uid) { <strong class="author" [style.--hue]="hue(m.senderId)">{{sender(m)}}</strong> }
+                    @if (c.type === 'group' && m.senderId !== profile()?.uid) { <strong class="author" [attr.data-tile]="tile(m.senderId)">{{sender(m)}}</strong> }
                     <p>{{m.text}}</p>
                     <span class="meta">
                       <time [attr.datetime]="m.createdAt">{{m.createdAt | date:'shortTime'}}</time>
@@ -198,7 +198,7 @@
           @if (details()) {
             <aside id="details" class="details" aria-label="Detalles de la conversación">
               <div class="section-head">
-                <h2 class="section">Miembros</h2>
+                <h2 class="section">Miembros ({{members().length}})</h2>
                 <button type="button" class="icon" aria-label="Cerrar detalles" (click)="details.set(false)">×</button>
               </div>
               <ul class="list">
@@ -210,7 +210,8 @@
                       </span>
                       <span class="item-text">
                         <strong>{{person.displayName}} @if (person.uid === profile()?.uid) { <small class="muted">(tú)</small> }</strong>
-                        <small class="muted">{{person.role}} · {{person.online ? 'En línea' : (person.lastSeenAt ? 'Últ. vez '+(person.lastSeenAt | date:'short') : 'Sin conexión')}}</small>
+                        <small class="muted">{{roleName(person.role)}}</small>
+                        <small [class.online]="person.online" [class.muted]="!person.online">{{person.online ? 'En línea' : (person.lastSeenAt ? 'Últ. vez '+(person.lastSeenAt | date:'short') : 'Sin conexión')}}</small>
                         @if (person.status) { <small class="muted">{{person.status}}</small> }
                       </span>
                     </div>
@@ -232,7 +233,7 @@
                     <li class="row-item">
                       <span class="item-text"><strong>{{person.displayName}}</strong></span>
                       <button type="button" (click)="add(person,'member')">Añadir</button>
-                      @if (c.role==='owner') { <button type="button" (click)="add(person,'admin')">Como admin</button> }
+                      @if (c.role==='owner') { <button type="button" (click)="add(person,'admin')">Añadir como admin</button> }
                     </li>
                   }
                 </ul>
@@ -254,8 +255,8 @@
         </div>
       } @else {
         <div class="placeholder">
-          <span class="logo" aria-hidden="true">💬</span>
-          <p>Selecciona una conversación o crea un grupo.</p>
+          <span class="tiles small" aria-hidden="true"></span>
+          <p>Elige una conversación o crea un grupo para empezar.</p>
         </div>
       }
     </section>
