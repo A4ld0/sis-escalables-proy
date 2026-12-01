@@ -1,20 +1,20 @@
-/* Talavera: cobalto sobre loza. El azulejo (avatares, contador y muro de bienvenida) es el único elemento decorativo. */
+/* Morado y rosa sobre beige. El azulejo (avatares, contador y vista vacía) es el único elemento decorativo. */
 :root {
   color-scheme: light dark;
-  --cobalto: #1D3F9A; --turquesa: #1F7F95; --nopal: #2F7D52; --maiz: #E3A72F;
-  --loza: #F6F8FC; --tinta: #151A2E;
-  --bg: var(--loza); --surface: #FFFFFF; --field: #EEF2F9; --line: #D9DFEA;
-  --text: var(--tinta); --muted: #5A6378; --accent: var(--cobalto); --on-accent: #FFFFFF; --accent-soft: #E4EAF7;
-  --theirs: #FFFFFF; --mine: var(--cobalto); --on-mine: #FFFFFF; --online: var(--nopal); --danger: #A3222E; --warn: #8A5A00;
+  --morado: #5B2A86; --rosa: #D63E8C; --rosa-claro: #F49AC6; --violeta: #6E56C9; --ciruela: #8A3D74; --verde: #2F7D52;
+  --beige: #F8F2EC; --tinta: #261A31;
+  --bg: var(--beige); --surface: #FFFFFF; --field: #F3EDF4; --line: #E6DBE5;
+  --text: var(--tinta); --muted: #6B5F73; --accent: var(--morado); --on-accent: #FFFFFF; --accent-soft: #EFE5F6;
+  --theirs: #FFFFFF; --mine: var(--morado); --on-mine: #FFFFFF; --online: var(--verde); --danger: #A3222E; --warn: #8A5A00;
   --tile-base: #FFFFFF; --tile-mix: 16%;
   font: 400 16px/1.5 "Atkinson Hyperlegible Next", system-ui, sans-serif; color: var(--text); background: var(--bg);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121A3A; --surface: #18224A; --field: #1F2B5A; --line: #2C3A70;
-    --text: #E9EDF7; --muted: #A9B3CC; --accent: #8FA8F0; --on-accent: #0F1733; --accent-soft: #24316A;
-    --theirs: #1F2B5A; --mine: #2B4FB8; --on-mine: #FFFFFF; --online: #6FCF97; --danger: #FF8A94; --warn: #F2C25B;
-    --tile-base: #18224A; --tile-mix: 42%;
+    --bg: #1C1326; --surface: #251A33; --field: #30233F; --line: #3F2E52;
+    --text: #F4EDF7; --muted: #BBAAC8; --accent: #D7B4F5; --on-accent: #2A1240; --accent-soft: #3A2752;
+    --theirs: #30233F; --mine: #6E3AA6; --on-mine: #FFFFFF; --online: #6FCF97; --danger: #FF8FA3; --warn: #F2C25B;
+    --tile-base: #251A33; --tile-mix: 42%;
   }
 }
 * { box-sizing: border-box; }
@@ -43,14 +43,14 @@ button.link { border: 0; background: none; padding: 0; color: inherit; text-deco
 button.danger { color: var(--danger); }
 button.danger:hover { border-color: var(--danger); }
 button.wide { width: 100%; }
-:focus-visible { outline: 3px solid var(--maiz); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--rosa); outline-offset: 2px; }
 label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 
 /* Azulejo: losa cuadrada con cuartos de círculo en las esquinas, como una pieza de talavera */
-.avatar, .author { --c: var(--cobalto); }
-[data-tile="1"] { --c: var(--turquesa); }
-[data-tile="2"] { --c: var(--nopal); }
-[data-tile="3"] { --c: #B07A12; }
+.avatar, .author { --c: var(--morado); }
+[data-tile="1"] { --c: #B0306F; }
+[data-tile="2"] { --c: var(--violeta); }
+[data-tile="3"] { --c: var(--ciruela); }
 .avatar { flex: none; display: inline-grid; place-items: center; border-radius: 3px; font-weight: 700; color: var(--text); object-fit: cover;
   background-color: color-mix(in srgb, var(--c) var(--tile-mix), var(--tile-base));
   background-image:
@@ -61,38 +61,38 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
 .avatar.sm { width: 2.1rem; height: 2.1rem; font-size: .8rem; }
 .avatar.md { width: 2.75rem; height: 2.75rem; font-size: .95rem; }
-.badge { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; flex: none; font-size: .8rem; font-weight: 700; color: var(--tinta); background: var(--maiz);
+.badge { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; flex: none; font-size: .8rem; font-weight: 700; color: #FFFFFF; background: var(--rosa);
   clip-path: polygon(50% 0%, 65.7% 12.1%, 85.4% 14.6%, 87.9% 34.3%, 100% 50%, 87.9% 65.7%, 85.4% 85.4%, 65.7% 87.9%, 50% 100%, 34.3% 87.9%, 14.6% 85.4%, 12.1% 65.7%, 0% 50%, 12.1% 34.3%, 14.6% 14.6%, 34.3% 12.1%); }
-.tiles { --s: 96px; background: var(--loza) url(./talavera.svg) 0 0 / var(--s) var(--s); }
+.tiles { --s: 96px; background: var(--beige) url(./talavera.svg) 0 0 / var(--s) var(--s); }
 .tiles.small { --s: 44px; width: 132px; height: 88px; border-radius: 3px; opacity: .9; }
 
 /* Avisos */
 .toast { position: fixed; z-index: 10; top: 1rem; left: 50%; translate: -50% 0; width: min(34rem, calc(100% - 2rem));
   display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .6rem .5rem .6rem 1rem; border-radius: .5rem; border-left: 5px solid; }
 .alert { background: #FCE8EA; color: #6E1520; border-color: #A3222E; }
-.notice { background: #E3F2EA; color: #174A2F; border-color: var(--nopal); }
+.notice { background: #E3F2EA; color: #174A2F; border-color: var(--verde); }
 
 /* Bienvenida: muro de azulejos y texto alineado a la izquierda */
 .welcome { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.showcase { min-height: 100%; display: grid; place-items: center; padding: 2rem; overflow: hidden; background: var(--cobalto); }
+.showcase { min-height: 100%; display: grid; place-items: center; padding: 2rem; overflow: hidden; background: var(--morado); }
 .phone { width: 18.5rem; height: 37rem; display: flex; flex-direction: column; overflow: hidden; border: .6rem solid var(--tinta); border-radius: 2.6rem;
-  background: var(--loza); color: var(--tinta); font-size: .875rem; box-shadow: 0 2rem 3rem -1rem rgb(8 16 48 / .55); }
-.phone-head { display: flex; align-items: center; gap: .6rem; padding: 1.9rem 1rem .7rem; background: #FFFFFF; border-bottom: 1px solid #D9DFEA; }
+  background: var(--beige); color: var(--tinta); font-size: .875rem; box-shadow: 0 2rem 3rem -1rem rgb(40 12 60 / .5); }
+.phone-head { display: flex; align-items: center; gap: .6rem; padding: 1.9rem 1rem .7rem; background: #FFFFFF; border-bottom: 1px solid #E6DBE5; }
 .phone-head > span:last-child { display: grid; line-height: 1.25; }
-.phone-head small { color: var(--nopal); }
+.phone-head small { color: var(--verde); }
 .phone-chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: .45rem; margin: 0; padding: .9rem .75rem; }
-.phone .bubble { max-width: 85%; background: #FFFFFF; border-color: #D9DFEA; }
-.phone .bubble.mine { background: var(--cobalto); color: #FFFFFF; }
-.phone .author { --c: var(--cobalto); }
-.phone [data-tile="2"] { --c: var(--nopal); }
-.phone [data-tile="3"] { --c: #B07A12; }
-.phone .meta { color: #5A6378; }
+.phone .bubble { max-width: 85%; background: #FFFFFF; border-color: #E6DBE5; }
+.phone .bubble.mine { background: var(--morado); color: #FFFFFF; }
+.phone .author { --c: var(--morado); }
+.phone [data-tile="2"] { --c: var(--violeta); }
+.phone [data-tile="3"] { --c: #B0306F; }
+.phone .meta { color: #6B5F73; }
 .phone .mine .meta { color: rgb(255 255 255 / .8); }
 .typing-dots { display: flex; gap: .3rem; padding: .7rem .85rem; }
-.typing-dots span { width: .45rem; height: .45rem; border-radius: 50%; background: #5A6378; }
-.phone-composer { display: flex; align-items: center; gap: .5rem; margin: 0 .75rem 1.1rem; padding: .55rem .6rem .55rem .9rem; border-radius: 1.5rem; background: #FFFFFF; border: 1px solid #D9DFEA; color: #5A6378; }
+.typing-dots span { width: .45rem; height: .45rem; border-radius: 50%; background: #6B5F73; }
+.phone-composer { display: flex; align-items: center; gap: .5rem; margin: 0 .75rem 1.1rem; padding: .55rem .6rem .55rem .9rem; border-radius: 1.5rem; background: #FFFFFF; border: 1px solid #E6DBE5; color: #6B5F73; }
 .phone-composer span:first-child { flex: 1; }
-.send { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--cobalto); position: relative; }
+.send { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--morado); position: relative; }
 .send::after { content: ""; position: absolute; inset: 0; margin: auto; width: .7rem; height: .7rem; background: #FFFFFF; clip-path: polygon(0 0, 100% 50%, 0 100%, 20% 50%); }
 /* Único momento de movimiento: la conversación aparece al cargar */
 @media (prefers-reduced-motion: no-preference) {
@@ -165,7 +165,7 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 .meta { display: flex; justify-content: flex-end; align-items: center; gap: .35rem; font-size: .8125rem; color: var(--muted); margin-top: .1rem; }
 .mine .meta { color: color-mix(in srgb, var(--on-mine) 80%, transparent); }
 .ticks { letter-spacing: -.3em; padding-right: .3em; font-weight: 700; }
-.ticks.read { color: var(--maiz); }
+.ticks.read { color: var(--rosa-claro); }
 @media (prefers-reduced-motion: no-preference) { .ticks { transition: color .4s ease; } }
 .day, .center { align-self: center; margin: .75rem 0 .4rem; }
 .day span { font-size: .875rem; color: var(--muted); }
@@ -187,7 +187,7 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 
 /* Pantallas angostas: la lista y el chat se alternan */
 @media (max-width: 52rem) {
-  .details { position: fixed; inset: 0 0 0 auto; width: min(22rem, 100%); z-index: 5; box-shadow: -8px 0 24px rgb(21 26 46 / .25); }
+  .details { position: fixed; inset: 0 0 0 auto; width: min(22rem, 100%); z-index: 5; box-shadow: -8px 0 24px rgb(38 26 49 / .25); }
 }
 @media (max-width: 40rem) {
   .welcome { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: start; }
