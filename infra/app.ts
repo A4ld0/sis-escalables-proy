@@ -22,6 +22,7 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as secrets from 'aws-cdk-lib/aws-secretsmanager';
 import { existsSync } from 'node:fs';
+import { parseLocalOrigin } from './local-origin';
 
 const app = new cdk.App();
 const stage = String(app.node.tryGetContext('stage') ?? 'dev');
@@ -54,9 +55,9 @@ edgeResource.addPropertyOverride('DistributionConfig.Enabled',cdk.Fn.conditionIf
 edgeResource.addPropertyOverride('DistributionConfig.WebACLId',cdk.Fn.conditionIf(siteActive.logicalId,acl.attrArn,cdk.Aws.NO_VALUE));
 const site = 'https://'+edge.domainName;
 // Opt-in for personal stacks: lets `npm run start:local` sign in and call the API from this origin.
-const localOrigin = config('localOrigin');
-if (localOrigin && !/^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(localOrigin)) throw new Error('localOrigin debe ser http://localhost:PUERTO');
-if (localOrigin && stage === 'dev') throw new Error('localOrigin es solo para stacks personales, no para el entorno compartido dev');
+const requestedLocalOrigin = config('localOrigin');
+if (requestedLocalOrigin && stage === 'dev') throw new Error('localOrigin es solo para stacks personales, no para el entorno compartido dev');
+const localOrigin = requestedLocalOrigin ? parseLocalOrigin(requestedLocalOrigin).origin : '';
 const appOrigins = [site,...(localOrigin ? [localOrigin] : [])];
 const pool = new cognito.UserPool(stack,'Users',{
   selfSignUpEnabled:true,signInAliases:{email:true},autoVerify:{email:true},

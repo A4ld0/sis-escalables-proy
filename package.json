@@ -6,8 +6,8 @@
     "check": "tsc -p tsconfig.server.json --noEmit",
     "synth": "cdk synth",
     "start": "ng serve",
-    "start:local": "ng serve --configuration local",
-    "config:local": "tsx infra/local-config.ts",
+    "start:local": "tsx infra/local-config.ts serve",
+    "config:local": "tsx infra/local-config.ts config",
     "test": "tsx --test server/*.test.ts",
     "privacy:reconcile": "tsx server/reconcile-privacy.ts"
   },

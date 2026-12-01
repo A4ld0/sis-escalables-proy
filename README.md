@@ -49,13 +49,14 @@ Cada integrante despliega su propio stack con un `stage` personal (por ejemplo, 
 npm ci
 npm run build
 npx cdk deploy Chat-andy -c stage=andy -c localOrigin=http://localhost:4200 --outputs-file cdk-outputs.json --profile mi-perfil
-npm run config:local -- andy
-npm run start:local
+npm run start:local -- andy
 ```
 
-`config:local` escribe `local/config.json` a partir de `cdk-outputs.json`. `start:local` sirve la SPA en `http://localhost:4200` con esa configuración. Los cambios del frontend se recargan sin volver a desplegar. Repite `cdk deploy` solo cuando cambies `server/` o `infra/`. `local/` y `cdk-outputs.json` no se versionan.
+`start:local` lee la salida `LocalConfig` de `Chat-andy`, genera `local/config.json` y arranca Angular en el host y el puerto de `localOrigin`. Si falta la salida del `stage` solicitado o el puerto está ocupado, el comando falla. Puedes usar `npm run config:local -- andy` para generar el archivo por separado. Cada copia del repositorio usa un solo `local/config.json`. Detén Angular antes de cambiar de `stage` en esa copia.
 
-Cada stack personal incluye su WAF, con costo mensual fijo. No habilites `-c redis=true` en stacks personales porque crea dos NAT Gateways. Para pausar el stack, usa `SitePaused=true` como se describe abajo. `cdk destroy` conserva las tablas de DynamoDB y el grupo de usuarios de Cognito porque tienen retención y protección contra borrado. Para eliminarlos, desactiva la protección y bórralos desde la consola o la CLI de AWS.
+Los cambios del frontend se recargan sin volver a desplegar. Si cambias `server/` o `infra/`, repite el comando de despliegue del stack personal. `local/` y `cdk-outputs.json` no se versionan.
+
+Cada stack personal incluye su WAF, con costo mensual fijo. No habilites `-c redis=true` en stacks personales porque crea dos NAT Gateways. Para pausar el sitio publicado, usa `SitePaused=true` como se describe abajo. Cognito y las API siguen disponibles para el frontend local. `cdk destroy` conserva las tablas de DynamoDB y el grupo de usuarios de Cognito porque tienen retención y protección contra borrado. Para eliminarlos, desactiva la protección y bórralos desde la consola o la CLI de AWS.
 
 La cuenta usada necesita el rol regional de CloudWatch para API Gateway descrito arriba. Sin él, el despliegue falla al crear la etapa WebSocket con `CloudWatch Logs role ARN must be set in account settings`.
 
