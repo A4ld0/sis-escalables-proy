@@ -175,30 +175,39 @@
               @if (older()) { <li class="center"><button type="button" class="ghost" (click)="loadOlder()">Cargar anteriores</button></li> }
               @for (m of messages(); track m.seq; let i = $index) {
                 @if (newDay(i)) { <li class="day"><span>{{m.createdAt | date:'fullDate'}}</span></li> }
-                <li class="bubble" [class.mine]="m.senderId === profile()?.uid">
-                  @if (m.hidden) { <small class="muted"><em>Mensaje oculto</em></small> }
-                  @else {
-                    @if (c.type === 'group' && m.senderId !== profile()?.uid) { <strong class="author" [attr.data-tile]="tile(m.senderId)">{{sender(m)}}</strong> }
-                    <p>{{m.text}}</p>
-                    <span class="meta">
-                      <time [attr.datetime]="m.createdAt">{{m.createdAt | date:'shortTime'}}</time>
-                      @if (m.senderId === profile()?.uid) {
-                        @switch (delivery(m)) {
-                          @case ('Leído') { <span class="ticks read" title="Leído" aria-label="Leído">✓✓</span> }
-                          @case ('Entregado') { <span class="ticks" title="Entregado" aria-label="Entregado">✓✓</span> }
-                          @default { <span class="ticks" title="Enviado" aria-label="Enviado">✓</span> }
-                        }
-                      }
+                @let mine = m.senderId === profile()?.uid;
+                @let last = endsRun(i);
+                <li class="msg" [class.mine]="mine" [class.first]="startsRun(i)" [class.last]="last">
+                  @if (c.type === 'group' && !mine) {
+                    <span class="msg-avatar">
+                      @if (last) { <ng-container *ngTemplateOutlet="avatar; context:{$implicit:author(m), size:'sm'}" /> }
                     </span>
                   }
+                  <div class="bubble" [class.mine]="mine" [attr.title]="m.createdAt | date:'medium'">
+                    @if (m.hidden) { <small class="muted"><em>Mensaje oculto</em></small> }
+                    @else {
+                      @if (c.type === 'group' && !mine && startsRun(i)) { <strong class="author" [attr.data-tile]="tile(m.senderId)">{{sender(m)}}</strong> }
+                      <p>{{m.text}}</p>
+                      <span class="meta" [class.sr-only]="!last">
+                        <time [attr.datetime]="m.createdAt">{{m.createdAt | date:'shortTime'}}</time>
+                        @if (mine) {
+                          @switch (delivery(m)) {
+                            @case ('Leído') { <span class="ticks read" title="Leído" aria-label="Leído">✓✓</span> }
+                            @case ('Entregado') { <span class="ticks" title="Entregado" aria-label="Entregado">✓✓</span> }
+                            @default { <span class="ticks" title="Enviado" aria-label="Enviado">✓</span> }
+                          }
+                        }
+                      </span>
+                    }
+                  </div>
                 </li>
               } @empty {
                 @if (!outbox().length) { <li class="center muted">Todavía no hay mensajes. ¡Escribe el primero!</li> }
               }
               @for (item of outbox(); track item.clientMessageId) {
                 @if (item.cid === c.cid) {
-                  <li class="bubble mine pending"><p>{{item.text}}</p>
-                    <span class="meta">Pendiente · <button type="button" class="link" (click)="discard(item)">Descartar</button></span></li>
+                  <li class="msg mine first last"><div class="bubble mine pending"><p>{{item.text}}</p>
+                    <span class="meta">Pendiente · <button type="button" class="link" (click)="discard(item)">Descartar</button></span></div></li>
                 }
               }
             </ol>

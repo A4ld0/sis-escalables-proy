@@ -461,6 +461,14 @@ class Chat implements OnInit, OnDestroy {
     const list = this.messages(), current = list[index]?.createdAt, previous = list[index-1]?.createdAt;
     return Boolean(current) && (!previous || new Date(current!).toDateString() !== new Date(previous).toDateString());
   }
+  private sameRun(a?: Message, b?: Message) {
+    return Boolean(a?.createdAt && b?.createdAt && !a.hidden && !b.hidden && a.senderId === b.senderId
+      && new Date(a.createdAt).toDateString() === new Date(b.createdAt).toDateString()
+      && Math.abs(Date.parse(b.createdAt) - Date.parse(a.createdAt)) < 5*60000);
+  }
+  startsRun(index: number) { const list = this.messages(); return !this.sameRun(list[index-1],list[index]); }
+  endsRun(index: number) { const list = this.messages(); return !this.sameRun(list[index],list[index+1]); }
+  author(message: Message) { return this.members().find(x=>x.uid===message.senderId) ?? {uid:message.senderId,displayName:this.sender(message)}; }
   sender(message: Message) { return this.members().find(x=>x.uid===message.senderId)?.displayName ?? 'Usuario'; }
   delivery(message: Message) {
     const peers = this.members().filter(m=>m.uid!==this.profile()?.uid);

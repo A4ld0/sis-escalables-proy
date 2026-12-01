@@ -148,12 +148,22 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 .back { display: none; }
 .chat-body { flex: 1; min-height: 0; display: flex; }
 .messages-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.messages { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: .3rem; padding: 1.25rem clamp(.75rem, 4vw, 3rem); }
+.messages { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: .2rem; padding: 1.25rem clamp(.75rem, 4vw, 3rem); }
 .bubble { align-self: flex-start; max-width: min(34rem, 80%); padding: .5rem .8rem .35rem; border: 1px solid var(--glass-edge); border-radius: 1rem 1rem 1rem .3rem;
   background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: 0 1px 2px rgb(74 50 110 / .06); overflow-wrap: anywhere; }
 .bubble + .bubble.mine, .bubble.mine + .bubble:not(.mine) { margin-top: .5rem; }
 .bubble.mine { align-self: flex-end; border-color: rgb(255 255 255 / .6); border-radius: 1rem 1rem .3rem 1rem; background: var(--mine); color: var(--on-mine); }
 .bubble.pending { opacity: .65; }
+/* Burbujas agrupadas: mensajes seguidos del mismo autor forman un bloque y solo la última lleva cola, hora y avatar */
+.msg { display: flex; align-items: flex-end; gap: .5rem; }
+.msg.mine { justify-content: flex-end; }
+.msg.first { margin-top: .6rem; }
+.msg .bubble { align-self: auto; max-width: min(34rem, 80%); }
+.msg-avatar { display: inline-flex; width: 2.1rem; flex: none; }
+.msg:not(.mine):not(.first) .bubble { border-top-left-radius: .4rem; }
+.msg:not(.mine):not(.last) .bubble { border-bottom-left-radius: .4rem; }
+.msg.mine:not(.first) .bubble { border-top-right-radius: .4rem; }
+.msg.mine:not(.last) .bubble { border-bottom-right-radius: .4rem; }
 .bubble p { white-space: pre-wrap; }
 .author { display: block; font-size: .875rem; color: color-mix(in srgb, var(--c) 62%, #2A1F33); }
 .meta { display: flex; justify-content: flex-end; align-items: center; gap: .35rem; font-size: .8125rem; color: var(--muted); margin-top: .1rem; }
@@ -192,5 +202,5 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
   .app.chat-open .sidebar, .app:not(.chat-open) .conversation { display: none; }
   .sidebar { border-right: 0; }
   .back { display: inline-block; }
-  .bubble { max-width: 88%; }
+  .bubble, .msg .bubble { max-width: 88%; }
 }
