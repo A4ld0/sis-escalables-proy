@@ -50,6 +50,7 @@ const historyVersion = (viewer: Record<string, any>, meta: Record<string, any>, 
   ])).digest('base64url');
 const conversationSummary = (viewer: Record<string, any>, meta: Record<string, any>, member: Record<string, any>) => ({
   cid:meta.cid,name:meta.name,type:meta.type,role:member.memberRole,lastReadSeq:member.lastReadSeq,
+  peer:meta.type === 'direct' ? (meta.users as string[] | undefined)?.find(uid => uid !== viewer.uid) : undefined,
   unread:Math.max(0,meta.lastSeq-member.lastReadSeq),cacheVersion:historyVersion(viewer,meta,member),
 });
 const memberItems = (cid: string, uid: string, role: string, seq: number, lastActivity: string) => [
@@ -254,7 +255,7 @@ async function routes(uid: string, me: Record<string, any>, method: string, path
       const current = peer && await get(pk,'META');
       if (!current || current.deleted || !await get(pk,memberKey(uid))) throw error;
     }
-    return {cid,conversation:{cid,name:peer?'':input.name,type,role:'owner',unread:0}};
+    return {cid,conversation:{cid,name:peer?'':input.name,type,role:'owner',unread:0,peer}};
   }
   requireThat(id,404,'Conversación inválida');
   const pk = conv(id);

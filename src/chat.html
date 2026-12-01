@@ -1,147 +1,263 @@
-<header><h1>Chat</h1>
-  @if (profile()) {
-    <span>{{ connected() ? 'En línea' : 'Reconectando…' }}</span>
-    <button type="button" (click)="logout()">Cerrar sesión</button>
+<ng-template #avatar let-person let-size="size">
+  @if (person?.avatarUrl) {
+    <img class="avatar" [class]="size" [src]="person.avatarUrl" alt="" referrerpolicy="no-referrer">
+  } @else {
+    <span class="avatar" [class]="size" [style.--hue]="hue(person?.uid ?? person?.cid)" aria-hidden="true">{{initials(person?.displayName ?? person?.name)}}</span>
   }
-</header>
-@if (error()) { <p class="alert" role="alert">{{error()}}</p> }
-@if (notice()) { <p class="notice" role="status">{{notice()}}</p> }
+</ng-template>
+
+@if (error()) { <p class="toast alert" role="alert">{{error()}} <button type="button" class="icon" aria-label="Cerrar aviso" (click)="error.set('')">×</button></p> }
+@if (notice()) { <p class="toast notice" role="status">{{notice()}} <button type="button" class="icon" aria-label="Cerrar aviso" (click)="notice.set('')">×</button></p> }
+
 @if (!profile()) {
   <main class="welcome">
-    <h2>Mensajes en tiempo real</h2>
-    @if (ready()) {
-      <button (click)="login()">Iniciar sesión</button>
-      <button (click)="login(true)">Crear cuenta</button>
-    }
+    <div class="welcome-card">
+      <span class="logo" aria-hidden="true">💬</span>
+      <h1>Chat</h1>
+      <p>Mensajes en tiempo real con tus contactos y grupos.</p>
+      @if (ready()) {
+        <div class="welcome-actions">
+          <button class="primary" (click)="login()">Iniciar sesión</button>
+          <button (click)="login(true)">Crear cuenta</button>
+        </div>
+      } @else { <p class="muted">Cargando…</p> }
+    </div>
   </main>
 } @else {
-  <main class="layout">
-    <aside aria-label="Conversaciones y contactos">
-      <h2>Conversaciones</h2>
-      <nav aria-label="Bandeja">
-        @for (c of conversations(); track c.cid) {
-          <button [attr.aria-current]="selected()?.cid === c.cid ? 'true' : null" (click)="select(c)">
-            {{label(c)}} @if (c.unread) { <strong>{{c.unread}} sin leer</strong> }
-          </button>
-        }
-        @if (moreInbox()) { <button (click)="loadInbox()">Más conversaciones</button> }
-      </nav>
-      <form (ngSubmit)="newConversation()">
-        <label for="group">Nombre del grupo</label>
-        <div class="row"><input id="group" name="group" [(ngModel)]="groupName" maxlength="80" required><button>Crear grupo</button></div>
-      </form>
-      <h2>Contactos</h2>
-      <form (ngSubmit)="find()">
-        <label for="search">Correo o nombre de usuario</label>
-        <div class="row"><input id="search" name="search" [(ngModel)]="search" required><button>Buscar</button></div>
-      </form>
-      <ul>
-        @for (person of results(); track person.uid) {
-          <li>{{person.displayName}} <button (click)="invite(person)">Invitar</button> </li>
-        }
-      </ul>
-      <button (click)="loadContacts()">Actualizar contactos</button>
-      <ul>
-        @for (person of contacts(); track person.uid) {
-          <li>{{person.displayName}}
-            @switch (person.relationship) {
-              @case ('incoming') { <button (click)="invite(person)">Aceptar</button> }
-              @case ('accepted') { <button (click)="newConversation(person)">Abrir chat</button> }
-              @default { <small>Invitación pendiente</small> }
-            }
-          </li>
-        }
-      </ul>
-      <details>
-        <summary>Perfil y privacidad</summary>
-        <p>Usuario: {{profile()?.username}}</p>
-        <form (ngSubmit)="saveProfile()">
-          <label>Nombre visible <input name="displayName" [(ngModel)]="editName" maxlength="80" required></label>
-          <label>Estado <input name="status" [(ngModel)]="editStatus" maxlength="160"></label>
-          <label>Avatar (URL HTTPS) <input name="avatar" [(ngModel)]="editAvatar" type="url"></label>
-          <button>Guardar perfil</button>
-        </form>
-                @if (blocked().length) {
-          <h3>Usuarios bloqueados</h3>
-          <ul>
-            @for (person of blocked(); track person.uid) {
-              <li>{{person.displayName}} <button (click)="block(person,true)">Desbloquear</button></li>
-            }
-          </ul>
-        }
-        <div class="actions">
-          @if (push) { <button (click)="enablePush()">Activar notificaciones web</button> }
-          @if (digest) {
-            <button (click)="setDigest(true)">Activar resumen por correo</button>
-            <button (click)="setDigest(false)">Desactivar resumen por correo</button>
-          }
-          <button (click)="exportData()">Exportar datos</button>
-          <button class="danger" (click)="deleteAccount()">Borrar cuenta</button>
+  <main class="app" [class.chat-open]="selected()">
+    <aside class="sidebar" aria-label="Conversaciones y contactos">
+      <header class="sidebar-head">
+        <ng-container *ngTemplateOutlet="avatar; context:{$implicit:profile(), size:'md'}" />
+        <div class="who">
+          <strong>{{profile()?.displayName}}</strong>
+          <span class="conn" [class.on]="connected()">{{ connected() ? 'En línea' : 'Reconectando…' }}</span>
         </div>
-      </details>
+        <button type="button" class="ghost" (click)="logout()">Salir</button>
+      </header>
+
+      <nav class="tabs" aria-label="Secciones">
+        <button type="button" [attr.aria-current]="tab()==='chats' ? 'page' : null" (click)="tab.set('chats')">Chats</button>
+        <button type="button" [attr.aria-current]="tab()==='contacts' ? 'page' : null" (click)="tab.set('contacts')">Contactos</button>
+        <button type="button" [attr.aria-current]="tab()==='profile' ? 'page' : null" (click)="tab.set('profile')">Perfil</button>
+      </nav>
+
+      <div class="panel">
+        @switch (tab()) {
+          @case ('chats') {
+            <form class="inline-form" (ngSubmit)="newConversation()">
+              <label for="group" class="sr-only">Nombre del grupo nuevo</label>
+              <input id="group" name="group" [(ngModel)]="groupName" maxlength="80" required placeholder="Nombre del grupo nuevo">
+              <button>Crear</button>
+            </form>
+            <ul class="list" aria-label="Bandeja">
+              @for (c of conversations(); track c.cid) {
+                <li>
+                  <button type="button" class="item" [attr.aria-current]="selected()?.cid === c.cid ? 'true' : null" (click)="select(c)">
+                    <ng-container *ngTemplateOutlet="avatar; context:{$implicit:peer(c) ?? {cid:c.cid,name:label(c)}, size:'md'}" />
+                    <span class="item-text">
+                      <strong>{{label(c)}}</strong>
+                      <small class="muted">{{ c.type === 'group' ? 'Grupo' : 'Chat individual' }}</small>
+                    </span>
+                    @if (c.unread) { <span class="badge" [attr.aria-label]="c.unread+' sin leer'">{{c.unread}}</span> }
+                  </button>
+                </li>
+              } @empty {
+                <li class="empty muted">Aún no tienes conversaciones. Agrega un contacto o crea un grupo.</li>
+              }
+            </ul>
+            @if (moreInbox()) { <button type="button" class="ghost wide" (click)="loadInbox()">Más conversaciones</button> }
+          }
+          @case ('contacts') {
+            <form class="inline-form" (ngSubmit)="find()">
+              <label for="search" class="sr-only">Correo o nombre de usuario</label>
+              <input id="search" name="search" [(ngModel)]="search" required placeholder="Correo o nombre de usuario">
+              <button>Buscar</button>
+            </form>
+            @if (results().length) {
+              <h2 class="section">Resultados</h2>
+              <ul class="list">
+                @for (person of results(); track person.uid) {
+                  <li class="row-item">
+                    <ng-container *ngTemplateOutlet="avatar; context:{$implicit:person, size:'sm'}" />
+                    <span class="item-text"><strong>{{person.displayName}}</strong><small class="muted">{{'@'+person.username}}</small></span>
+                    <button type="button" (click)="invite(person)">Invitar</button>
+                  </li>
+                }
+              </ul>
+            }
+            <div class="section-head">
+              <h2 class="section">Mis contactos</h2>
+              <button type="button" class="ghost" (click)="loadContacts()">Actualizar</button>
+            </div>
+            <ul class="list">
+              @for (person of contacts(); track person.uid) {
+                <li class="row-item">
+                  <ng-container *ngTemplateOutlet="avatar; context:{$implicit:person, size:'sm'}" />
+                  <span class="item-text"><strong>{{person.displayName}}</strong>
+                    @if (person.status) { <small class="muted">{{person.status}}</small> }</span>
+                  @switch (person.relationship) {
+                    @case ('incoming') { <button type="button" class="primary" (click)="invite(person)">Aceptar</button> }
+                    @case ('accepted') { <button type="button" (click)="newConversation(person)">Abrir chat</button> }
+                    @default { <small class="pill">Pendiente</small> }
+                  }
+                </li>
+              } @empty {
+                <li class="empty muted">Busca a alguien por correo o usuario para invitarlo.</li>
+              }
+            </ul>
+            @if (blocked().length) {
+              <h2 class="section">Bloqueados</h2>
+              <ul class="list">
+                @for (person of blocked(); track person.uid) {
+                  <li class="row-item">
+                    <ng-container *ngTemplateOutlet="avatar; context:{$implicit:person, size:'sm'}" />
+                    <span class="item-text"><strong>{{person.displayName}}</strong></span>
+                    <button type="button" (click)="block(person,true)">Desbloquear</button>
+                  </li>
+                }
+              </ul>
+            }
+          }
+          @case ('profile') {
+            <p class="muted">Usuario: {{'@'+profile()?.username}}</p>
+            <form class="stack" (ngSubmit)="saveProfile()">
+              <label>Nombre visible <input name="displayName" [(ngModel)]="editName" maxlength="80" required></label>
+              <label>Estado <input name="status" [(ngModel)]="editStatus" maxlength="160" placeholder="¿Qué estás haciendo?"></label>
+              <label>Avatar (URL HTTPS) <input name="avatar" [(ngModel)]="editAvatar" type="url" placeholder="https://…"></label>
+              <button class="primary">Guardar perfil</button>
+            </form>
+            <h2 class="section">Notificaciones y privacidad</h2>
+            <div class="stack">
+              @if (push) { <button type="button" (click)="enablePush()">Activar notificaciones web</button> }
+              @if (digest) {
+                <button type="button" (click)="setDigest(true)">Activar resumen por correo</button>
+                <button type="button" (click)="setDigest(false)">Desactivar resumen por correo</button>
+              }
+              <button type="button" (click)="exportData()">Exportar mis datos</button>
+              <button type="button" class="danger" (click)="deleteAccount()">Borrar cuenta</button>
+            </div>
+          }
+        }
+      </div>
     </aside>
+
     <section class="conversation" aria-label="Chat seleccionado">
       @if (selected(); as c) {
-        <h2>{{label(c)}}</h2>
-        <details>
-          <summary>Miembros y moderación</summary>
-          <ul>
-            @for (person of members(); track person.uid) {
-              <li>
-                @if (person.avatarUrl) { <img [src]="person.avatarUrl" width="24" height="24" alt="" referrerpolicy="no-referrer"> }
-                {{person.displayName}} · {{person.role}} · {{person.online ? 'En línea' : 'Sin conexión'}}
-                @if (!person.online && person.lastSeenAt) { <small>{{person.lastSeenAt | date:'short'}}</small> }
-                @if (person.status) { <small>{{person.status}}</small> }
-                @if (person.uid !== profile()?.uid) {
-                  <button (click)="block(person)">Bloquear</button>
-                  <button (click)="block(person,true)">Desbloquear</button>
-                  @if (c.type==='group' && c.role==='owner') { <button (click)="transfer(person)">Transferir propiedad</button> }
+        <header class="chat-head">
+          <button type="button" class="icon back" aria-label="Volver a la lista" (click)="close()">‹</button>
+          <ng-container *ngTemplateOutlet="avatar; context:{$implicit:peer(c) ?? {cid:c.cid,name:label(c)}, size:'md'}" />
+          <div class="who">
+            <h2>{{label(c)}}</h2>
+            <span class="muted">{{subtitle(c)}}</span>
+          </div>
+          <button type="button" class="ghost" [attr.aria-expanded]="details()" aria-controls="details" (click)="details.set(!details())">Detalles</button>
+        </header>
+
+        <div class="chat-body">
+          <div class="messages-wrap">
+            <ol #scroller class="messages" aria-label="Mensajes" aria-live="polite">
+              @if (older()) { <li class="center"><button type="button" class="ghost" (click)="loadOlder()">Cargar anteriores</button></li> }
+              @for (m of messages(); track m.seq; let i = $index) {
+                @if (newDay(i)) { <li class="day"><span>{{m.createdAt | date:'fullDate'}}</span></li> }
+                <li class="bubble" [class.mine]="m.senderId === profile()?.uid">
+                  @if (m.hidden) { <small class="muted"><em>Mensaje oculto</em></small> }
+                  @else {
+                    @if (c.type === 'group' && m.senderId !== profile()?.uid) { <strong class="author" [style.--hue]="hue(m.senderId)">{{sender(m)}}</strong> }
+                    <p>{{m.text}}</p>
+                    <span class="meta">
+                      <time [attr.datetime]="m.createdAt">{{m.createdAt | date:'shortTime'}}</time>
+                      @if (m.senderId === profile()?.uid) {
+                        @switch (delivery(m)) {
+                          @case ('Leído') { <span class="ticks read" title="Leído" aria-label="Leído">✓✓</span> }
+                          @case ('Entregado') { <span class="ticks" title="Entregado" aria-label="Entregado">✓✓</span> }
+                          @default { <span class="ticks" title="Enviado" aria-label="Enviado">✓</span> }
+                        }
+                      }
+                    </span>
+                  }
+                </li>
+              } @empty {
+                @if (!outbox().length) { <li class="center muted">Todavía no hay mensajes. ¡Escribe el primero!</li> }
+              }
+              @for (item of outbox(); track item.clientMessageId) {
+                @if (item.cid === c.cid) {
+                  <li class="bubble mine pending"><p>{{item.text}}</p>
+                    <span class="meta">Pendiente · <button type="button" class="link" (click)="discard(item)">Descartar</button></span></li>
                 }
-              </li>
-            }
-          </ul>
-          @if (c.type==='group' && (c.role==='owner' || c.role==='admin')) {
-            <p>Los nuevos miembros podrán leer los mensajes enviados después de su incorporación.</p>
-            @for (person of contacts(); track person.uid) {
-              @if (person.relationship === 'accepted') {
-                <p>{{person.displayName}} <button (click)="add(person,'member')">Añadir</button>
-                @if (c.role==='owner') { <button (click)="add(person,'admin')">Añadir como admin</button> }</p>
               }
-            }
-          }
-          <form (ngSubmit)="report()">
-            <label for="reason">Motivo del reporte</label>
-            <div class="row"><input id="reason" name="reason" [(ngModel)]="reportReason" maxlength="1000" required><button>Reportar</button></div>
-          </form>
-          @if (c.type==='group') {
-            <button (click)="moderate(false)">Salir del grupo</button>
-            @if (c.role==='owner') { <button class="danger" (click)="moderate(true)">Eliminar grupo</button> }
-          }
-        </details>
-        @if (older()) { <button (click)="loadOlder()">Cargar anteriores</button> }
-        <ol class="messages" aria-label="Mensajes">
-          @for (m of messages(); track m.seq) {
-            <li [class.mine]="m.senderId === profile()?.uid">
-              @if (m.hidden) { <small>Mensaje oculto</small> }
-              @else {
-                <strong>{{sender(m)}}</strong> <small>{{m.createdAt | date:'short'}}</small>
-                <p>{{m.text}}</p>
-                @if (m.senderId===profile()?.uid) { <small>{{delivery(m)}}</small> }
+            </ol>
+            <p class="typing" role="status">{{typing() ? 'Escribiendo…' : ''}}</p>
+            <form class="composer" (ngSubmit)="send()">
+              <label for="message" class="sr-only">Mensaje</label>
+              <textarea id="message" name="message" [(ngModel)]="text" (input)="typingEvent()" (keydown.enter)="enter($event)"
+                maxlength="4000" rows="1" required placeholder="Escribe un mensaje"></textarea>
+              <button class="primary" aria-label="Enviar">Enviar</button>
+            </form>
+          </div>
+
+          @if (details()) {
+            <aside id="details" class="details" aria-label="Detalles de la conversación">
+              <div class="section-head">
+                <h2 class="section">Miembros</h2>
+                <button type="button" class="icon" aria-label="Cerrar detalles" (click)="details.set(false)">×</button>
+              </div>
+              <ul class="list">
+                @for (person of members(); track person.uid) {
+                  <li class="member">
+                    <div class="row-item">
+                      <span class="presence" [class.on]="person.online">
+                        <ng-container *ngTemplateOutlet="avatar; context:{$implicit:person, size:'sm'}" />
+                      </span>
+                      <span class="item-text">
+                        <strong>{{person.displayName}} @if (person.uid === profile()?.uid) { <small class="muted">(tú)</small> }</strong>
+                        <small class="muted">{{person.role}} · {{person.online ? 'En línea' : (person.lastSeenAt ? 'Últ. vez '+(person.lastSeenAt | date:'short') : 'Sin conexión')}}</small>
+                        @if (person.status) { <small class="muted">{{person.status}}</small> }
+                      </span>
+                    </div>
+                    @if (person.uid !== profile()?.uid) {
+                      <div class="member-actions">
+                        @if (isBlocked(person)) { <button type="button" (click)="block(person,true)">Desbloquear</button> }
+                        @else { <button type="button" (click)="block(person)">Bloquear</button> }
+                        @if (c.type==='group' && c.role==='owner') { <button type="button" (click)="transfer(person)">Hacer propietario</button> }
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (c.type==='group' && (c.role==='owner' || c.role==='admin') && candidates().length) {
+                <h2 class="section">Añadir miembros</h2>
+                <p class="muted small">Los nuevos miembros podrán leer los mensajes enviados después de su incorporación.</p>
+                <ul class="list">
+                  @for (person of candidates(); track person.uid) {
+                    <li class="row-item">
+                      <span class="item-text"><strong>{{person.displayName}}</strong></span>
+                      <button type="button" (click)="add(person,'member')">Añadir</button>
+                      @if (c.role==='owner') { <button type="button" (click)="add(person,'admin')">Como admin</button> }
+                    </li>
+                  }
+                </ul>
               }
-            </li>
+              <h2 class="section">Reportar conversación</h2>
+              <form class="stack" (ngSubmit)="report()">
+                <label for="reason" class="sr-only">Motivo del reporte</label>
+                <textarea id="reason" name="reason" [(ngModel)]="reportReason" maxlength="1000" rows="2" required placeholder="Motivo del reporte"></textarea>
+                <button>Reportar</button>
+              </form>
+              @if (c.type==='group') {
+                <div class="stack">
+                  <button type="button" (click)="moderate(false)">Salir del grupo</button>
+                  @if (c.role==='owner') { <button type="button" class="danger" (click)="moderate(true)">Eliminar grupo</button> }
+                </div>
+              }
+            </aside>
           }
-          @for (item of outbox(); track item.clientMessageId) {
-            @if (item.cid === c.cid) { <li class="mine"><p>{{item.text}}</p><small>Pendiente</small> <button (click)="discard(item)">Descartar</button></li> }
-          }
-        </ol>
-        <p class="typing" role="status">{{typing() ? 'Alguien está escribiendo…' : ''}}</p>
-        <form (ngSubmit)="send()">
-          <label for="message">Mensaje</label>
-          <div class="row"><textarea id="message" name="message" [(ngModel)]="text" (input)="typingEvent()" maxlength="4000" rows="2" required></textarea><button>Enviar</button></div>
-        </form>
-      } @else { <p>Selecciona una conversación o crea un grupo.</p> }
+        </div>
+      } @else {
+        <div class="placeholder">
+          <span class="logo" aria-hidden="true">💬</span>
+          <p>Selecciona una conversación o crea un grupo.</p>
+        </div>
+      }
     </section>
   </main>
 }
-
-
