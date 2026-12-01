@@ -39,6 +39,27 @@ npx cdk deploy -c stage=dev --profile mi-perfil
 
 Abre el valor `SiteUrl` de la salida. El sitio obtiene sus URL de API y los parámetros públicos de Cognito de `/config.json`. Conserva el mismo `stage` al actualizar. Si necesitas un prefijo de Cognito distinto, pásalo con `-c domainPrefix=prefijo-unico` desde el primer despliegue. Los recursos retenidos y la protección contra borrado requieren una decisión explícita antes de retirar un entorno.
 
+### Entorno por desarrollador
+
+Cada integrante despliega su propio stack con un `stage` personal (por ejemplo, `andy`) y ejecuta el frontend en su máquina contra ese stack. Cada stack tiene su propio Cognito, tablas, Lambdas y colas, así que las pruebas no afectan a `Chat-dev`. `Chat-dev` solo lo despliega GitHub Actions al integrar en `main`. Los PR se validan sin desplegar.
+
+`-c localOrigin=http://localhost:4200` agrega ese origen a las URL de retorno de Cognito y al CORS de la API HTTP, y publica la salida `LocalConfig`. La opción se rechaza con `stage=dev`. Pásala en cada despliegue del stack personal: si la omites, CloudFormation retira el origen local.
+
+```powershell
+npm ci
+npm run build
+npx cdk deploy Chat-andy -c stage=andy -c localOrigin=http://localhost:4200 --outputs-file cdk-outputs.json --profile mi-perfil
+npm run start:local -- andy
+```
+
+`start:local` lee la salida `LocalConfig` de `Chat-andy`, genera `local/config.json` y arranca Angular en el host y el puerto de `localOrigin`. Si falta la salida del `stage` solicitado o el puerto está ocupado, el comando falla. Puedes usar `npm run config:local -- andy` para generar el archivo por separado. Cada copia del repositorio usa un solo `local/config.json`. Detén Angular antes de cambiar de `stage` en esa copia.
+
+Los cambios del frontend se recargan sin volver a desplegar. Si cambias `server/` o `infra/`, repite el comando de despliegue del stack personal. `local/` y `cdk-outputs.json` no se versionan.
+
+Cada stack personal incluye su WAF, con costo mensual fijo. No habilites `-c redis=true` en stacks personales porque crea dos NAT Gateways. Para pausar el sitio publicado, usa `SitePaused=true` como se describe abajo. Cognito y las API siguen disponibles para el frontend local. `cdk destroy` conserva las tablas de DynamoDB y el grupo de usuarios de Cognito porque tienen retención y protección contra borrado. Para eliminarlos, desactiva la protección y bórralos desde la consola o la CLI de AWS.
+
+La cuenta usada necesita el rol regional de CloudWatch para API Gateway descrito arriba. Sin él, el despliegue falla al crear la etapa WebSocket con `CloudWatch Logs role ARN must be set in account settings`.
+
 ### Pausar el sitio
 
 `SitePaused=true` desactiva la distribución de CloudFront y retira su ACL de WAF. CloudFormation conserva el valor en despliegues posteriores. Para volver a habilitar el sitio y restaurar su WAF, usa el mismo perfil y entorno del despliegue original.

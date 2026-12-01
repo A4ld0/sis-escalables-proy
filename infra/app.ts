@@ -22,6 +22,7 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as secrets from 'aws-cdk-lib/aws-secretsmanager';
 import { existsSync } from 'node:fs';
+import { parseLocalOrigin } from './local-origin';
 
 const app = new cdk.App();
 const stage = String(app.node.tryGetContext('stage') ?? 'dev');
@@ -53,6 +54,11 @@ const edgeResource = edge.node.defaultChild as cf.CfnDistribution;
 edgeResource.addPropertyOverride('DistributionConfig.Enabled',cdk.Fn.conditionIf(siteActive.logicalId,true,false));
 edgeResource.addPropertyOverride('DistributionConfig.WebACLId',cdk.Fn.conditionIf(siteActive.logicalId,acl.attrArn,cdk.Aws.NO_VALUE));
 const site = 'https://'+edge.domainName;
+// Opt-in for personal stacks: lets `npm run start:local` sign in and call the API from this origin.
+const requestedLocalOrigin = config('localOrigin');
+if (requestedLocalOrigin && stage === 'dev') throw new Error('localOrigin es solo para stacks personales, no para el entorno compartido dev');
+const localOrigin = requestedLocalOrigin ? parseLocalOrigin(requestedLocalOrigin).origin : '';
+const appOrigins = [site,...(localOrigin ? [localOrigin] : [])];
 const pool = new cognito.UserPool(stack,'Users',{
   selfSignUpEnabled:true,signInAliases:{email:true},autoVerify:{email:true},
   accountRecovery:cognito.AccountRecovery.EMAIL_ONLY,mfa:cognito.Mfa.OPTIONAL,mfaSecondFactor:{sms:false,otp:true},
@@ -87,7 +93,7 @@ for (const option of providerOptions) {
 }
 const client = pool.addClient('Browser',{
   generateSecret:false,enableTokenRevocation:true,preventUserExistenceErrors:true,supportedIdentityProviders:providers,
-  oAuth:{flows:{authorizationCodeGrant:true},scopes:[cognito.OAuthScope.OPENID,cognito.OAuthScope.EMAIL,cognito.OAuthScope.PROFILE],callbackUrls:[site+'/'],logoutUrls:[site+'/']},
+  oAuth:{flows:{authorizationCodeGrant:true},scopes:[cognito.OAuthScope.OPENID,cognito.OAuthScope.EMAIL,cognito.OAuthScope.PROFILE],callbackUrls:appOrigins.map(origin=>origin+'/'),logoutUrls:appOrigins.map(origin=>origin+'/')},
   idTokenValidity:cdk.Duration.minutes(15),accessTokenValidity:cdk.Duration.minutes(15),refreshTokenValidity:cdk.Duration.days(30),
 });
 for (const dep of dependencies) client.node.addDependency(dep);
@@ -202,7 +208,7 @@ function apiAccessLogs(name: string): apigw.CfnStage.AccessLogSettingsProperty {
 const http = new apigw.HttpApi(stack,'Http',{
   defaultIntegration:httpIntegration,
   defaultAuthorizer:new auth.HttpJwtAuthorizer('CognitoJwt',pool.userPoolProviderUrl,{jwtAudience:[client.userPoolClientId]}),
-  corsPreflight:{allowOrigins:[site],allowHeaders:['Authorization','Content-Type'],allowMethods:[apigw.CorsHttpMethod.ANY],maxAge:cdk.Duration.hours(1)},
+  corsPreflight:{allowOrigins:appOrigins,allowHeaders:['Authorization','Content-Type'],allowMethods:[apigw.CorsHttpMethod.ANY],maxAge:cdk.Duration.hours(1)},
 });
 const httpStage = http.defaultStage?.node.defaultChild as apigw.CfnStage;
 httpStage.defaultRouteSettings = { throttlingRateLimit:800, throttlingBurstLimit:400 };
@@ -246,11 +252,12 @@ for (const [name,metric,threshold] of [
 ] as const) new cloudwatch.Alarm(stack,name+'Alarm',{metric,threshold,evaluationPeriods:2,treatMissingData:cloudwatch.TreatMissingData.NOT_BREACHING});
 const assets = 'dist/chat/browser';
 if (!existsSync(assets+'/index.html')) throw new Error('Primero ejecuta npm run build');
+const siteConfig = (origin: string) => ({
+  http:http.apiEndpoint,ws:wsStage.url,clientId:client.userPoolClientId,login:domain.baseUrl(),
+  redirect:origin+'/',vapidPublicKey:config('vapidPublicKey'),digest:Boolean(digestFrom),presence:Boolean(redis),
+});
 new s3deploy.BucketDeployment(stack,'Upload',{
-  sources:[s3deploy.Source.asset(assets),s3deploy.Source.jsonData('config.json',{
-    http:http.apiEndpoint,ws:wsStage.url,clientId:client.userPoolClientId,login:domain.baseUrl(),
-    redirect:site+'/',vapidPublicKey:config('vapidPublicKey'),digest:Boolean(digestFrom),presence:Boolean(redis),
-  })],
+  sources:[s3deploy.Source.asset(assets),s3deploy.Source.jsonData('config.json',siteConfig(site))],
   destinationBucket:bucket,distribution:edge,distributionPaths:['/*'],
 });
 new cdk.CfnOutput(stack,'SiteUrl',{value:site});
@@ -260,6 +267,7 @@ new cdk.CfnOutput(stack,'UserPoolId',{value:pool.userPoolId});
 new cdk.CfnOutput(stack,'ChatTableName',{value:table.tableName});
 new cdk.CfnOutput(stack,'DeletionLedgerName',{value:ledger.tableName});
 new cdk.CfnOutput(stack,'PrivacyQueueUrl',{value:privacyQueue.queueUrl});
+if (localOrigin) new cdk.CfnOutput(stack,'LocalConfig',{value:stack.toJsonString(siteConfig(localOrigin))});
 
 
 

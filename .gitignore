@@ -3,3 +3,5 @@ dist/
 cdk.out/
 .angular/
 .env
+local/
+cdk-outputs.json
