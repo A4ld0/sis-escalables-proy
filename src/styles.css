@@ -1,21 +1,14 @@
-/* Morado y rosa en tonos suaves sobre beige. El azulejo (avatares, contador y vista vacía) es el único elemento decorativo. */
+/* Morado y rosa en tonos suaves sobre beige, siempre en modo claro. El chat usa superficies translúcidas tipo cristal. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --morado: #7E5DAE; --lavanda: #EADFF7; --rosa: #C2508A; --rosa-pastel: #F7D3E4; --violeta: #9B82C9; --malva: #C98AAE; --ciruela: #A97A9E; --verde: #357A56;
   --beige: #FAF6F1; --tinta: #3A2F45;
   --bg: var(--beige); --surface: #FFFFFF; --field: #F6F1F7; --line: #EDE4EC;
   --text: var(--tinta); --muted: #75697D; --accent: var(--morado); --on-accent: #FFFFFF; --accent-soft: #F3ECFA;
-  --theirs: #FFFFFF; --mine: var(--lavanda); --on-mine: var(--tinta); --read: var(--rosa); --online: var(--verde); --danger: #A8384A; --warn: #8A5A00;
+  --theirs: rgb(255 255 255 / .72); --mine: rgb(234 223 247 / .85); --on-mine: var(--tinta); --read: var(--rosa); --online: var(--verde); --danger: #A8384A; --warn: #8A5A00;
   --tile-base: #FFFFFF; --tile-mix: 14%;
+  --glass: var(--theirs); --glass-edge: rgb(255 255 255 / .85); --glass-blur: blur(10px) saturate(1.2);
   font: 400 16px/1.5 "Atkinson Hyperlegible Next", system-ui, sans-serif; color: var(--text); background: var(--bg);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #221A2B; --surface: #2B2236; --field: #352B42; --line: #43374F;
-    --text: #F2ECF6; --muted: #BDB0C8; --accent: #CDB8EE; --on-accent: #2E2240; --accent-soft: #3D3150;
-    --theirs: #352B42; --mine: #4C3D66; --on-mine: #F7F2FB; --read: #F2B8D3; --online: #7FD3A4; --danger: #FF9DAE; --warn: #F2C25B;
-    --tile-base: #2B2236; --tile-mix: 38%;
-  }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -149,20 +142,20 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 .empty { padding: 1.25rem .5rem; }
 
 /* Conversación */
-.conversation { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.chat-head { background: var(--surface); border-bottom: 1px solid var(--line); }
+.conversation { display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: radial-gradient(55rem 38rem at 100% 0%, #EDE1F9 0, transparent 65%), radial-gradient(45rem 32rem at 0% 100%, #FADFEC 0, transparent 65%), var(--beige); }
+.chat-head { background: var(--glass); backdrop-filter: var(--glass-blur); border-bottom: 1px solid var(--glass-edge); }
 .back { display: none; }
 .chat-body { flex: 1; min-height: 0; display: flex; }
 .messages-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .messages { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: .3rem; padding: 1.25rem clamp(.75rem, 4vw, 3rem); }
-.bubble { align-self: flex-start; max-width: min(34rem, 80%); padding: .5rem .8rem .35rem; border: 1px solid var(--line); border-radius: 1rem 1rem 1rem .3rem;
-  background: var(--theirs); overflow-wrap: anywhere; }
+.bubble { align-self: flex-start; max-width: min(34rem, 80%); padding: .5rem .8rem .35rem; border: 1px solid var(--glass-edge); border-radius: 1rem 1rem 1rem .3rem;
+  background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: 0 1px 2px rgb(74 50 110 / .06); overflow-wrap: anywhere; }
 .bubble + .bubble.mine, .bubble.mine + .bubble:not(.mine) { margin-top: .5rem; }
-.bubble.mine { align-self: flex-end; border-color: transparent; border-radius: 1rem 1rem .3rem 1rem; background: var(--mine); color: var(--on-mine); }
+.bubble.mine { align-self: flex-end; border-color: rgb(255 255 255 / .6); border-radius: 1rem 1rem .3rem 1rem; background: var(--mine); color: var(--on-mine); }
 .bubble.pending { opacity: .65; }
 .bubble p { white-space: pre-wrap; }
 .author { display: block; font-size: .875rem; color: color-mix(in srgb, var(--c) 62%, #2A1F33); }
-@media (prefers-color-scheme: dark) { .author { color: color-mix(in srgb, var(--c) 45%, white); } }
 .meta { display: flex; justify-content: flex-end; align-items: center; gap: .35rem; font-size: .8125rem; color: var(--muted); margin-top: .1rem; }
 .mine .meta { color: color-mix(in srgb, var(--on-mine) 80%, transparent); }
 .ticks { letter-spacing: -.3em; padding-right: .3em; font-weight: 700; }
@@ -171,12 +164,12 @@ label { display: grid; gap: .3rem; font-size: .875rem; font-weight: 700; }
 .day, .center { align-self: center; margin: .75rem 0 .4rem; }
 .day span { font-size: .875rem; color: var(--muted); }
 .typing { min-height: 1.4rem; padding: 0 clamp(.75rem, 4vw, 3rem); font-size: .875rem; color: var(--muted); font-style: italic; }
-.composer { display: flex; align-items: flex-end; gap: .5rem; padding: .65rem clamp(.75rem, 4vw, 3rem) .9rem; background: var(--surface); border-top: 1px solid var(--line); }
+.composer { display: flex; align-items: flex-end; gap: .5rem; padding: .65rem clamp(.75rem, 4vw, 3rem) .9rem; background: var(--glass); backdrop-filter: var(--glass-blur); border-top: 1px solid var(--glass-edge); }
 .composer textarea { resize: none; max-height: 9rem; field-sizing: content; }
 .placeholder { flex: 1; display: grid; place-content: center; justify-items: center; gap: 1rem; color: var(--muted); padding: 1rem; text-align: center; }
 
 /* Panel de detalles */
-.details { width: 20rem; flex: none; overflow: auto; padding: .9rem; display: grid; align-content: start; gap: .7rem; background: var(--surface); border-left: 1px solid var(--line); }
+.details { width: 20rem; flex: none; overflow: auto; padding: .9rem; display: grid; align-content: start; gap: .7rem; background: rgb(255 255 255 / .8); backdrop-filter: var(--glass-blur); border-left: 1px solid var(--glass-edge); }
 .member { padding-bottom: .4rem; }
 .member + .member { border-top: 1px solid var(--line); padding-top: .3rem; }
 .member .item-text small { white-space: normal; }
