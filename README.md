@@ -39,6 +39,26 @@ npx cdk deploy -c stage=dev --profile mi-perfil
 
 Abre el valor `SiteUrl` de la salida. El sitio obtiene sus URL de API y los parámetros públicos de Cognito de `/config.json`. Conserva el mismo `stage` al actualizar. Si necesitas un prefijo de Cognito distinto, pásalo con `-c domainPrefix=prefijo-unico` desde el primer despliegue. Los recursos retenidos y la protección contra borrado requieren una decisión explícita antes de retirar un entorno.
 
+### Entorno por desarrollador
+
+Cada integrante despliega su propio stack con un `stage` personal (por ejemplo, `andy`) y ejecuta el frontend en su máquina contra ese stack. Cada stack tiene su propio Cognito, tablas, Lambdas y colas, así que las pruebas no afectan a `Chat-dev`. `Chat-dev` solo lo despliega GitHub Actions al integrar en `main`. Los PR se validan sin desplegar.
+
+`-c localOrigin=http://localhost:4200` agrega ese origen a las URL de retorno de Cognito y al CORS de la API HTTP, y publica la salida `LocalConfig`. La opción se rechaza con `stage=dev`. Pásala en cada despliegue del stack personal: si la omites, CloudFormation retira el origen local.
+
+```powershell
+npm ci
+npm run build
+npx cdk deploy Chat-andy -c stage=andy -c localOrigin=http://localhost:4200 --outputs-file cdk-outputs.json --profile mi-perfil
+npm run config:local -- andy
+npm run start:local
+```
+
+`config:local` escribe `local/config.json` a partir de `cdk-outputs.json`. `start:local` sirve la SPA en `http://localhost:4200` con esa configuración. Los cambios del frontend se recargan sin volver a desplegar. Repite `cdk deploy` solo cuando cambies `server/` o `infra/`. `local/` y `cdk-outputs.json` no se versionan.
+
+Cada stack personal incluye su WAF, con costo mensual fijo. No habilites `-c redis=true` en stacks personales porque crea dos NAT Gateways. Para pausar el stack, usa `SitePaused=true` como se describe abajo. `cdk destroy` conserva las tablas de DynamoDB y el grupo de usuarios de Cognito porque tienen retención y protección contra borrado. Para eliminarlos, desactiva la protección y bórralos desde la consola o la CLI de AWS.
+
+La cuenta usada necesita el rol regional de CloudWatch para API Gateway descrito arriba. Sin él, el despliegue falla al crear la etapa WebSocket con `CloudWatch Logs role ARN must be set in account settings`.
+
 ### Pausar el sitio
 
 `SitePaused=true` desactiva la distribución de CloudFront y retira su ACL de WAF. CloudFormation conserva el valor en despliegues posteriores. Para volver a habilitar el sitio y restaurar su WAF, usa el mismo perfil y entorno del despliegue original.
